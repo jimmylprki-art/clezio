@@ -1,0 +1,21 @@
+node_modules
+dist
+dist-ssr
+*.local
+.env
+.env.local
+.DS_Store
+*.log
+.vite
+
+# Capacitor / nativo
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+ios/App/build
+ios/App/Pods
+.capacitor
+
+# graphify (gerado)
+graphify-out/cache

@@ -1,0 +1,14 @@
+{
+  "appId": "com.clezio.app",
+  "appName": "Clézio",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#1e3a8a"
+    }
+  }
+}

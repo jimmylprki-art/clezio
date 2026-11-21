@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Cada usuário lê e escreve apenas o próprio estado.
+    match /users/{uid}/state/{doc} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    // Bloqueia tudo o mais (incluindo o antigo appState/main).
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

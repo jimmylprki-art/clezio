@@ -1,0 +1,191 @@
+{
+  "project": {
+    "id": "clezio-secretario-de-bolso",
+    "name": "Clézio Secretário de Bolso",
+    "subtitle": "Assistente Pessoal & Controle Financeiro Inteligente",
+    "version": "1.0.0",
+    "owner": "Clézio",
+    "designInspiration": [
+      "Mobills (Cards flutuantes, seletor de mês, modo privacidade, progresso por categoria)",
+      "Pierre Finance (Radar Assessor IA proativo, Termômetro 50/30/20, prompts conversacionais)"
+    ],
+    "theme": {
+      "palette": "Blue Tones",
+      "colors": {
+        "primaryDark": "#0A1D4D",
+        "primary": "#1E3A8A",
+        "primaryBright": "#2563EB",
+        "accentSky": "#0EA5E9",
+        "backgroundLight": "#F0F7FF",
+        "textMain": "#0F172A"
+      }
+    }
+  },
+  "architecture": {
+    "frontend": "React + Tailwind CSS + Lucide Icons",
+    "cloudPersistence": "Firebase Firestore (Sincronização em Tempo Real)",
+    "aiEngine": {
+      "model": "gemini-2.5-flash-preview-09-2025",
+      "capabilities": [
+        "Processamento de linguagem natural para gastos diários",
+        "Visão Computacional (OCR) para leitura de fotos de boletos e comprovantes",
+        "Reconhecimento de Voz (Web Speech API pt-BR)",
+        "Pesquisa Web em tempo real (Google Search Grounding para Selic/CDI)",
+        "Motor de decisão matemática para recomendação do melhor cartão de crédito"
+      ]
+    },
+    "alarmEngine": {
+      "type": "Web Audio API Synthesizer + Alert Rules",
+      "schedule": [
+        "10 dias antes",
+        "7 dias antes",
+        "1 dia antes",
+        "No vencimento (08:30)"
+      ],
+      "rule": "Permanece ativo até que 100% do saldo total do boleto seja quitado (suporta baixa parcial)."
+    }
+  },
+  "navigationTabs": [
+    { "id": "dashboard", "label": "Visão Geral" },
+    { "id": "assistant", "label": "Secretário IA (Voz & Foto)" },
+    { "id": "bills", "label": "Boletos & Baixas" },
+    { "id": "cards", "label": "Melhor Cartão" },
+    { "id": "categories", "label": "Categorias" }
+  ],
+  "initialData": {
+    "categories": {
+      "Moradia": ["Luz", "Água", "Internet", "Aluguel / Condomínio", "Manutenção"],
+      "Alimentação": ["Mercado", "Padaria", "Restaurante / Delivery"],
+      "Transporte": ["Combustível", "Manutenção", "Uber / 99", "Estacionamento"],
+      "Saúde": ["Farmácia", "Consultas", "Exames"],
+      "Lazer": ["Passeios", "Streaming / Assinaturas"],
+      "Cartão de Crédito": ["Fatura Total", "Pagamento Parcial / Rotativo"],
+      "Despesas Extras": ["Imprevistos", "Serviços", "Outros"]
+    },
+    "cards": [
+      {
+        "id": "card-1",
+        "name": "Nubank Ultravioleta",
+        "bank": "Nu Pagamentos",
+        "limit": 12000.0,
+        "used": 3200.0,
+        "closingDay": 15,
+        "dueDay": 22
+      },
+      {
+        "id": "card-2",
+        "name": "Itaú Click Platinum",
+        "bank": "Banco Itaú",
+        "limit": 8500.0,
+        "used": 1500.0,
+        "closingDay": 5,
+        "dueDay": 12
+      },
+      {
+        "id": "card-3",
+        "name": "Santander SX",
+        "bank": "Banco Santander",
+        "limit": 6000.0,
+        "used": 4100.0,
+        "closingDay": 25,
+        "dueDay": 2
+      }
+    ],
+    "bills": [
+      {
+        "id": "bill-1",
+        "creditor": "Fatura Consolidada Cartão Principal",
+        "category": "Cartão de Crédito",
+        "subcategory": "Pagamento Parcial / Rotativo",
+        "totalAmount": 10000.0,
+        "paidAmount": 3000.0,
+        "remainingAmount": 7000.0,
+        "dueDate": "2026-11-20",
+        "status": "partial",
+        "alertSchedule": ["10 dias antes", "7 dias antes", "1 dia antes", "No vencimento (08:30)"],
+        "notes": "Abatido R$ 3.000,00. Restam R$ 7.000,00 com despertador ativo."
+      },
+      {
+        "id": "bill-2",
+        "creditor": "Celesc — Energia Elétrica",
+        "category": "Moradia",
+        "subcategory": "Luz",
+        "totalAmount": 285.5,
+        "paidAmount": 0.0,
+        "remainingAmount": 285.5,
+        "dueDate": "2026-11-18",
+        "status": "pending",
+        "alertSchedule": ["7 dias antes", "1 dia antes", "No vencimento (08:30)"],
+        "notes": "Capturado via câmera do celular (OCR)."
+      },
+      {
+        "id": "bill-3",
+        "creditor": "Vivo Fibra 600MB",
+        "category": "Moradia",
+        "subcategory": "Internet",
+        "totalAmount": 149.9,
+        "paidAmount": 149.9,
+        "remainingAmount": 0.0,
+        "dueDate": "2026-11-10",
+        "status": "paid",
+        "alertSchedule": ["7 dias antes"],
+        "notes": "Quitado integralmente via PIX."
+      }
+    ],
+    "expenses": [
+      {
+        "id": "exp-1",
+        "description": "Supermercado Koch (Compras da Semana)",
+        "amount": 420.0,
+        "category": "Alimentação",
+        "subcategory": "Mercado",
+        "cardName": "Nubank Ultravioleta",
+        "date": "Hoje, 10:15"
+      },
+      {
+        "id": "exp-2",
+        "description": "Posto Ipiranga — Gasolina Aditivada",
+        "amount": 210.0,
+        "category": "Transporte",
+        "subcategory": "Combustível",
+        "cardName": "Itaú Click Platinum",
+        "date": "Ontem, 18:40"
+      },
+      {
+        "id": "exp-3",
+        "description": "Farmácia Raia — Medicamentos",
+        "amount": 94.5,
+        "category": "Saúde",
+        "subcategory": "Farmácia",
+        "cardName": "Santander SX",
+        "date": "Ontem, 14:20"
+      }
+    ]
+  },
+  "aiAdvisorPrompts": [
+    {
+      "id": "where-money-goes",
+      "badge": "Diagnóstico IA",
+      "title": "Onde meu dinheiro está indo este mês?",
+      "prompt": "Analise todas as minhas despesas e boletos deste mês e me diga para onde meu dinheiro está indo e onde posso economizar."
+    },
+    {
+      "id": "duplicate-radar",
+      "badge": "Radar Anti-Desperdício",
+      "title": "Tenho assinaturas ou cobranças repetidas?",
+      "prompt": "Faça uma varredura nos meus gastos e boletos procurando cobranças altas, juros de rotativo ou gastos fora do padrão."
+    },
+    {
+      "id": "debt-plan",
+      "badge": "Plano de Quitação",
+      "title": "Plano para quitar os R$ 7.000 restantes",
+      "prompt": "Monte um plano prático passo a passo para eu quitar os R$ 7.000 restantes da fatura parcial evitando juros altos."
+    },
+    {
+      "id": "investment-sim",
+      "badge": "Secretário Computer",
+      "title": "Quanto rende R$ 2.000 na Selic hoje?",
+      "prompt": "Pesquise a taxa Selic atual do Brasil e calcule quanto renderia se eu guardasse R$ 2.000 por mês em um CDB 100% CDI durante 12 meses."
+    }
+  ]
+}

@@ -1,0 +1,382 @@
+/**
+ * Estado único do app.
+ *
+ * Um objeto (`state`) guarda categorias, cartões, boletos, lançamentos e
+ * preferências. Toda mutação passa por uma ação daqui — nenhum componente
+ * escreve direto no storage — para que persistência, sincronização e alarmes
+ * tenham um só ponto de entrada.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { alertsFor, playAlarmTone, showNotification, upcomingAlerts } from "../lib/alarm.js";
+import {
+  billRemaining,
+  budgetBuckets,
+  monthSnapshot,
+  portfolioTotals,
+  spendingByCategory,
+} from "../lib/finance.js";
+import { brl, round2, toNumber, uid } from "../lib/format.js";
+import { backend, hasFirebase, loadLocal, migrateLegacy, saveLocal, saveRemote, watchRemote } from "../lib/persistence.js";
+import { signInWithEmail, signOutUser, signUpWithEmail, watchAuth } from "../lib/auth.js";
+import { FinanceContext } from "./financeContext.js";
+import Auth from "../components/Auth.jsx";
+import {
+  createInitialState,
+  hydrate,
+  localStamp,
+  normalizeBill,
+  normalizeCard,
+  normalizeExpense,
+} from "./initialState.js";
+
+export function FinanceProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(!hasFirebase);
+  const [state, setState] = useState(() =>
+    hasFirebase ? createInitialState({ seeded: false }) : hydrate(loadLocal()) ?? createInitialState(),
+  );
+  const [now, setNow] = useState(() => Date.now());
+  const [sync, setSync] = useState({
+    backend,
+    status: backend === "firestore" ? "connecting" : "local",
+    error: null,
+  });
+
+  const skipSave = useRef(false);
+  const stateRef = useRef(state);
+
+  /* O ref segue o estado por efeito, nunca durante o render. */
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  /* ---------------------------------------------------------- persistência */
+
+  useEffect(() => {
+    if (skipSave.current) {
+      skipSave.current = false;
+      return undefined;
+    }
+
+    saveLocal(state);
+
+    const timer = setTimeout(() => {
+      saveRemote(user?.uid, state)
+        .then(() =>
+          setSync((current) =>
+            current.backend === "firestore" ? { ...current, status: "online", error: null } : current,
+          ),
+        )
+        .catch((error) =>
+          setSync((current) => ({
+            ...current,
+            status: "offline",
+            error: String(error?.message ?? error),
+          })),
+        );
+    }, 600);
+
+    return () => clearTimeout(timer);
+  }, [state, user]);
+
+  useEffect(() => {
+    if (backend !== "firestore") return undefined;
+    if (!user) return undefined;
+
+    return watchRemote(
+      user.uid,
+      (remote, _updatedAt) => {
+        const next = hydrate(remote);
+        if (!next) return;
+        skipSave.current = true;
+        setState(next);
+        setSync((current) => ({ ...current, status: "online", error: null }));
+      },
+      (error) => setSync((current) => ({ ...current, status: "offline", error: String(error?.message ?? error) })),
+    );
+  }, [user]);
+
+  /* ---------------------------------------------------------- autenticação */
+
+  useEffect(() => {
+    if (!hasFirebase) return undefined;
+    let unsubscribe = () => {};
+    watchAuth(async (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+      if (!nextUser) {
+        setState(createInitialState({ seeded: false }));
+        setSync((current) => ({ ...current, status: "connecting", error: null }));
+      } else {
+        try {
+          await migrateLegacy(nextUser.uid);
+        } catch (error) {
+          // migração é best-effort; não bloqueia o login
+          console.warn("migração legada falhou:", error?.message);
+        }
+        setSync((current) => ({ ...current, status: "connecting", error: null }));
+      }
+    }).then((unsub) => {
+      unsubscribe = unsub;
+    });
+    return () => unsubscribe();
+  }, []);
+
+  /* -------------------------------------------------------------- alarmes */
+
+  const fireDueAlerts = useCallback(() => {
+    const current = stateRef.current;
+    if (!current.settings.alertsEnabled) return;
+
+    const due = alertsFor(current.bills, new Date());
+    if (!due.length) return;
+
+    playAlarmTone();
+    const [first] = due;
+    const amount = brl(billRemaining(first.bill));
+    showNotification(
+      `Boleto: ${first.bill.creditor}`,
+      `${amount} em aberto — ${first.overdue ? "em atraso" : first.days === 0 ? "vence hoje" : `vence em ${first.days} dias`}.`,
+    );
+
+    setState((prev) => ({
+      ...prev,
+      bills: prev.bills.map((bill) => {
+        const entry = due.find((item) => item.bill.id === bill.id);
+        if (!entry) return bill;
+        const alertsSent = { ...(bill.alertsSent ?? {}) };
+        for (const step of entry.steps) alertsSent[step] = new Date().toISOString();
+        return { ...bill, alertsSent };
+      }),
+    }));
+  }, []);
+
+  /* Verificação periódica: relógio da escada de alertas + disparo. */
+  useEffect(() => {
+    const tick = () => {
+      setNow(Date.now());
+      fireDueAlerts();
+    };
+    const interval = setInterval(tick, 30_000);
+    const warmup = setTimeout(tick, 900);
+    return () => {
+      clearInterval(interval);
+      clearTimeout(warmup);
+    };
+  }, [fireDueAlerts]);
+
+  const activeAlerts = useMemo(() => upcomingAlerts(state.bills, new Date(now)), [state.bills, now]);
+
+  /* --------------------------------------------------------------- ações */
+
+  const setSettings = useCallback((patch) => {
+    setState((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
+  }, []);
+
+  const setActiveMonth = useCallback(
+    (monthKey) => setSettings({ activeMonth: monthKey }),
+    [setSettings],
+  );
+
+  const addExpense = useCallback((input) => {
+    setState((prev) => {
+      const expense = normalizeExpense({
+        ...input,
+        id: uid("exp"),
+        date: input.date ?? localStamp(new Date()),
+        cardId: input.cardId ?? null,
+      });
+      const cards = expense.cardId
+        ? prev.cards.map((item) =>
+            item.id === expense.cardId
+              ? { ...item, used: round2(toNumber(item.used) + toNumber(expense.amount)) }
+              : item,
+          )
+        : prev.cards;
+      return { ...prev, cards, expenses: [expense, ...prev.expenses] };
+    });
+  }, []);
+
+  const removeExpense = useCallback((id) => {
+    setState((prev) => {
+      const expense = prev.expenses.find((item) => item.id === id);
+      if (!expense) return prev;
+      const cards = expense.cardId
+        ? prev.cards.map((item) =>
+            item.id === expense.cardId
+              ? { ...item, used: Math.max(0, round2(toNumber(item.used) - toNumber(expense.amount))) }
+              : item,
+          )
+        : prev.cards;
+      return { ...prev, cards, expenses: prev.expenses.filter((item) => item.id !== id) };
+    });
+  }, []);
+
+  const addBill = useCallback((input) => {
+    setState((prev) => ({
+      ...prev,
+      bills: [normalizeBill({ ...input, id: uid("bill"), paidAmount: 0, alertsSent: {} }), ...prev.bills],
+    }));
+  }, []);
+
+  /**
+   * Baixa (parcial ou total). O alarme não é desligado aqui: ele depende do
+   * saldo, e `billStatus`/`alertsFor` recalculam a partir de `paidAmount`.
+   */
+  const payBill = useCallback((id, amount) => {
+    const value = Math.abs(toNumber(amount));
+    if (!value) return;
+
+    setState((prev) => ({
+      ...prev,
+      bills: prev.bills.map((bill) => {
+        if (bill.id !== id) return bill;
+        const delta = Math.min(value, billRemaining(bill));
+        return { ...bill, paidAmount: round2(Math.min(bill.totalAmount, toNumber(bill.paidAmount) + delta)) };
+      }),
+    }));
+  }, []);
+
+  const reopenBill = useCallback((id) => {
+    setState((prev) => ({
+      ...prev,
+      bills: prev.bills.map((bill) =>
+        bill.id === id ? { ...bill, paidAmount: 0, alertsSent: {} } : bill,
+      ),
+    }));
+  }, []);
+
+  const removeBill = useCallback((id) => {
+    setState((prev) => ({ ...prev, bills: prev.bills.filter((bill) => bill.id !== id) }));
+  }, []);
+
+  const addCard = useCallback((input) => {
+    setState((prev) => ({ ...prev, cards: [...prev.cards, normalizeCard({ ...input, id: uid("card") })] }));
+  }, []);
+
+  const updateCard = useCallback((id, patch) => {
+    setState((prev) => ({
+      ...prev,
+      cards: prev.cards.map((card) => (card.id === id ? normalizeCard({ ...card, ...patch, id }) : card)),
+    }));
+  }, []);
+
+  const removeCard = useCallback((id) => {
+    setState((prev) => ({ ...prev, cards: prev.cards.filter((card) => card.id !== id) }));
+  }, []);
+
+  const setBudget = useCallback((category, value) => {
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        budgets: { ...prev.settings.budgets, [category]: round2(Math.max(0, toNumber(value))) },
+      },
+    }));
+  }, []);
+
+  const resetDemo = useCallback(() => {
+    setState(createInitialState());
+  }, []);
+
+  const togglePrivacy = useCallback(() => {
+    setSettings({ privacyMode: !stateRef.current.settings.privacyMode });
+  }, [setSettings]);
+
+  /* ------------------------------------------------------------ derivados */
+
+  const activeMonth = state.settings.activeMonth;
+  const snapshot = useMemo(() => monthSnapshot(state, activeMonth), [state, activeMonth]);
+  const buckets = useMemo(() => budgetBuckets(snapshot, state.settings.income), [snapshot, state.settings.income]);
+  const categories = useMemo(() => spendingByCategory(snapshot), [snapshot]);
+  const totals = useMemo(() => portfolioTotals(state), [state]);
+
+  const signIn = useCallback(async (email, password) => {
+    const u = await signInWithEmail(email, password);
+    setUser(u);
+    return u;
+  }, []);
+
+  const signUp = useCallback(async (email, password) => {
+    const u = await signUpWithEmail(email, password);
+    setUser(u);
+    return u;
+  }, []);
+
+  const signOut = useCallback(async () => {
+    await signOutUser();
+    setUser(null);
+    setState(createInitialState({ seeded: false }));
+  }, []);
+
+  const actions = useMemo(
+    () => ({
+      addExpense,
+      removeExpense,
+      addBill,
+      payBill,
+      reopenBill,
+      removeBill,
+      addCard,
+      updateCard,
+      removeCard,
+      setSettings,
+      setBudget,
+      setActiveMonth,
+      togglePrivacy,
+      resetDemo,
+      signIn,
+      signUp,
+      signOut,
+    }),
+    [
+      addExpense,
+      removeExpense,
+      addBill,
+      payBill,
+      reopenBill,
+      removeBill,
+      addCard,
+      updateCard,
+      removeCard,
+      setSettings,
+      setBudget,
+      setActiveMonth,
+      togglePrivacy,
+      resetDemo,
+      signIn,
+      signUp,
+      signOut,
+    ],
+  );
+
+  const value = useMemo(
+    () => ({
+      state,
+      settings: state.settings,
+      cards: state.cards,
+      bills: state.bills,
+      expenses: state.expenses,
+      categoryTree: state.categories,
+      activeMonth,
+      snapshot,
+      buckets,
+      categories,
+      totals,
+      alerts: activeAlerts,
+      sync,
+      user,
+      actions,
+    }),
+    [state, activeMonth, snapshot, buckets, categories, totals, activeAlerts, sync, user, actions],
+  );
+
+  if (hasFirebase && !authReady) {
+    return <div className="grid min-h-screen place-items-center text-sm text-slate-500">Carregando sessão…</div>;
+  }
+  if (hasFirebase && !user) {
+    return <Auth onSignIn={actions.signIn} onSignUp={actions.signUp} />;
+  }
+
+  return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>;
+}

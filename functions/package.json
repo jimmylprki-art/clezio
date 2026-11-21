@@ -1,0 +1,15 @@
+{
+  "name": "clezio-gemini-proxy",
+  "version": "0.1.0",
+  "description": "Serverless proxy that keeps the Gemini API key out of the browser bundle (dossie 5.1).",
+  "main": "index.js",
+  "engines": {
+    "node": "20"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
+  },
+  "private": true
+}

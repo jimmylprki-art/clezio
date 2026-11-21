@@ -1,0 +1,24 @@
+{
+  "runs": [
+    {
+      "date": "2026-11-17T03:01:21.737114+00:00",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "files": 19
+    },
+    {
+      "date": "2026-11-20T20:33:19.116717+00:00",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "files": 24
+    },
+    {
+      "date": "2026-11-20T23:47:15.043299+00:00",
+      "input_tokens": 253560,
+      "output_tokens": 14074,
+      "files": 263
+    }
+  ],
+  "total_input_tokens": 253560,
+  "total_output_tokens": 14074
+}

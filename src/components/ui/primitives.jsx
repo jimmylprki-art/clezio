@@ -1,0 +1,251 @@
+import { useEffect } from "react";
+import { X } from "lucide-react";
+import { cx } from "../../lib/cx.js";
+import { brl, brlCompact, clamp01, pct } from "../../lib/format.js";
+
+/* --------------------------------------------------------------------- Card */
+
+export function Card({ as: Tag = "section", className, children, ...rest }) {
+  return (
+    <Tag
+      className={cx(
+        "rounded-3xl bg-white p-4 shadow-[0_10px_30px_-24px_rgba(15,23,42,0.55)] ring-1 ring-primary/5",
+        className,
+      )}
+      {...rest}
+    >
+      {children}
+    </Tag>
+  );
+}
+
+export function SectionHeading({ icon: Icon, title, action, hint }) {
+  return (
+    <div className="mb-3 flex items-end justify-between gap-3">
+      <div>
+        <h2 className="flex items-center gap-2 text-sm font-semibold tracking-wide text-primary-dark uppercase">
+          {Icon ? <Icon className="size-4 text-primary-bright" aria-hidden /> : null}
+          {title}
+        </h2>
+        {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ botões */
+
+const BUTTON_STYLES = {
+  primary: "bg-primary-bright text-white hover:bg-primary shadow-sm",
+  secondary: "bg-white text-primary ring-1 ring-primary/15 hover:bg-primary/5",
+  subtle: "bg-primary/5 text-primary hover:bg-primary/10",
+  ghost: "text-slate-500 hover:bg-primary/5 hover:text-primary",
+  danger: "bg-red-600 text-white hover:bg-red-700",
+  success: "bg-emerald-600 text-white hover:bg-emerald-700",
+};
+
+const BUTTON_SIZES = {
+  sm: "h-9 px-3 text-xs",
+  md: "h-11 px-4 text-sm",
+  lg: "h-12 px-5 text-base",
+};
+
+export function Button({ variant = "primary", size = "md", className, type = "button", children, ...rest }) {
+  return (
+    <button
+      type={type}
+      className={cx(
+        "inline-flex items-center justify-center gap-2 rounded-2xl font-semibold transition disabled:pointer-events-none disabled:opacity-50",
+        BUTTON_STYLES[variant],
+        BUTTON_SIZES[size],
+        className,
+      )}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function IconButton({ label, className, children, ...rest }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className={cx(
+        "inline-flex size-10 items-center justify-center rounded-2xl text-slate-500 transition hover:bg-primary/5 hover:text-primary",
+        className,
+      )}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+}
+
+/* ------------------------------------------------------------------- dados */
+
+export function Badge({ tone = "neutral", className, children }) {
+  const tones = {
+    neutral: "bg-slate-100 text-slate-600",
+    primary: "bg-primary/10 text-primary",
+    sky: "bg-sky-100 text-sky-700",
+    success: "bg-emerald-100 text-emerald-700",
+    warn: "bg-amber-100 text-amber-700",
+    danger: "bg-red-100 text-red-700",
+  };
+  return (
+    <span
+      className={cx(
+        "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold",
+        tones[tone],
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function ProgressBar({ value, color = "#2563eb", className, label }) {
+  const ratio = clamp01(value);
+  return (
+    <div
+      className={cx("h-2 w-full overflow-hidden rounded-full bg-slate-100", className)}
+      role="progressbar"
+      aria-valuenow={Math.round(ratio * 100)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-label={label}
+    >
+      <div
+        className="h-full rounded-full transition-[width] duration-500"
+        style={{ width: `${ratio * 100}%`, backgroundColor: color }}
+      />
+    </div>
+  );
+}
+
+/** Valor monetário: a classe `amount` é o que o modo privacidade desfoca. */
+export function Money({ value, className, compact = false }) {
+  return (
+    <span className={cx("amount tabular whitespace-nowrap", className)}>
+      {compact ? brlCompact(value) : brl(value)}
+    </span>
+  );
+}
+
+/** Barra com meta: mostra o executado e o alvo do 50/30/20. */
+export function TargetBar({ amount, target, color }) {
+  const ratio = target > 0 ? amount / target : 0;
+  const over = ratio > 1;
+  return (
+    <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-100">
+      <div
+        className="h-full rounded-full transition-[width] duration-500"
+        style={{ width: `${Math.min(100, ratio * 100)}%`, backgroundColor: over ? "#dc2626" : color }}
+      />
+      <span
+        className="absolute top-0 h-full w-0.5 bg-primary-dark/40"
+        style={{ left: "100%" }}
+        aria-hidden
+      />
+      <span className="sr-only">{pct(ratio)} da meta</span>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ inputs */
+
+export function Field({ label, hint, htmlFor, children, className }) {
+  return (
+    <label htmlFor={htmlFor} className={cx("block", className)}>
+      <span className="mb-1 block text-xs font-semibold text-slate-600">{label}</span>
+      {children}
+      {hint ? <span className="mt-1 block text-[11px] text-slate-400">{hint}</span> : null}
+    </label>
+  );
+}
+
+const CONTROL =
+  "w-full rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-ink outline-none transition focus:border-primary-bright focus:ring-4 focus:ring-primary-bright/10";
+
+export function Input({ className, ...rest }) {
+  return <input className={cx(CONTROL, className)} {...rest} />;
+}
+
+export function Select({ className, children, ...rest }) {
+  return (
+    <select className={cx(CONTROL, "appearance-none pr-8", className)} {...rest}>
+      {children}
+    </select>
+  );
+}
+
+export function Textarea({ className, ...rest }) {
+  return <textarea className={cx(CONTROL, "min-h-20 resize-y", className)} {...rest} />;
+}
+
+/* ------------------------------------------------------------------- modal */
+
+export function Modal({ open, title, description, onClose, children, footer }) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") onClose?.();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previous;
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6">
+      <button
+        type="button"
+        aria-label="Fechar"
+        className="absolute inset-0 bg-primary-dark/50 backdrop-blur-sm"
+        onClick={onClose}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="relative z-10 max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl"
+      >
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-lg font-bold text-primary-dark">{title}</h3>
+            {description ? <p className="mt-1 text-xs text-slate-500">{description}</p> : null}
+          </div>
+          <IconButton label="Fechar" onClick={onClose}>
+            <X className="size-5" />
+          </IconButton>
+        </div>
+        <div className="space-y-4">{children}</div>
+        {footer ? <div className="mt-6 flex justify-end gap-2">{footer}</div> : null}
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------- estado vazio */
+
+export function EmptyState({ icon: Icon, title, description, action }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-primary/15 bg-white/60 px-4 py-8 text-center">
+      {Icon ? <Icon className="size-6 text-primary/40" aria-hidden /> : null}
+      <p className="text-sm font-semibold text-primary-dark">{title}</p>
+      {description ? <p className="max-w-xs text-xs text-slate-500">{description}</p> : null}
+      {action}
+    </div>
+  );
+}

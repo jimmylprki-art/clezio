@@ -1,0 +1,474 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  Bot,
+  Camera,
+  Check,
+  ExternalLink,
+  Loader2,
+  Mic,
+  Send,
+  Sparkles,
+  Trash2,
+  User,
+  WifiOff,
+} from "lucide-react";
+import { useSpeech } from "../hooks/useSpeech.js";
+import { CATEGORY_NAMES, manifesto } from "../lib/finance.js";
+import { brl, todayISO, uid } from "../lib/format.js";
+import { extractFromImage, isAiEnabled, MODEL, askSecretary } from "../lib/gemini.js";
+import { contextAsText } from "../lib/context.js";
+import { localAnswer, parseEntry } from "../lib/localAdvisor.js";
+import { useFinance } from "../state/financeContext.js";
+import { Badge, Button, Card, Field, IconButton, Input, Money, Select, Textarea } from "./ui/primitives.jsx";
+
+const GREETING = isAiEnabled
+  ? "Oi, sou o Clézio. Fale ou digite um gasto, mande a foto de um boleto que eu leio os campos, ou pergunte sobre o seu mês."
+  : "Oi, sou o Clézio em modo local. Digite um gasto (“gastei 42,90 no mercado no nubank”) ou pergunte sobre o seu mês — respondo com os seus próprios números, sem internet.";
+
+const ENTRY_HINT = /gastei|paguei|comprei|recebi|boleto|conta|fatura|vencimento|custou/i;
+
+/**
+ * Perguntas já consumidas, por id. Vive no módulo porque o StrictMode monta e
+ * desmonta o componente duas vezes no desenvolvimento: um ref local seria
+ * recriado e a mesma pergunta viraria duas respostas.
+ */
+const consumedAsks = new Set();
+
+export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = false }) {
+  const { state, cards, snapshot, buckets, actions } = useFinance();
+  const [messages, setMessages] = useState([{ id: "greeting", role: "assistant", text: GREETING }]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState(null);
+  const [imageName, setImageName] = useState(null);
+
+  const fileRef = useRef(null);
+  const bottomRef = useRef(null);
+  const sendRef = useRef(null);
+
+  const push = (message) => setMessages((current) => [...current, { id: uid("msg"), ...message }]);
+
+  const speech = useSpeech({ onResult: (transcript) => setInput(transcript) });
+
+  /* --------------------------------------------------------------- envio */
+
+  const send = async (rawText, promptId = null) => {
+    const text = String(rawText ?? "").trim();
+    if (!text || busy) return;
+
+    push({ role: "user", text });
+    setInput("");
+    setBusy(true);
+
+    try {
+      if (isAiEnabled) {
+        const { text: answer, sources } = await askSecretary({
+          history: messages.filter((message) => !message.isError),
+          message: text,
+          contextText: contextAsText(state, snapshot, buckets),
+        });
+        push({ role: "assistant", text: answer, sources });
+      } else if (promptId) {
+        push({
+          role: "assistant",
+          text: localAnswer({ promptId, message: text, snapshot, buckets, state }),
+        });
+      } else if (ENTRY_HINT.test(text)) {
+        const parsed = parseEntry(text, { cards });
+        setDraft({
+          ...parsed,
+          description: parsed.description || "Novo lançamento",
+          dueDate: parsed.dueDate ?? todayISO(),
+          cardId: cards.find((card) => card.name === parsed.cardName)?.id ?? "",
+        });
+        push({
+          role: "assistant",
+          text: "Entendi como lançamento. Confira os campos abaixo antes de eu salvar.",
+        });
+      } else {
+        push({ role: "assistant", text: localAnswer({ message: text, snapshot, buckets, state }) });
+      }
+    } catch (error) {
+      push({ role: "assistant", text: error.message, isError: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    sendRef.current = send;
+  });
+
+  /* prompt vindo do painel — o Set do módulo impede o disparo duplo do StrictMode */
+  useEffect(() => {
+    if (!pendingAsk?.text || consumedAsks.has(pendingAsk.id)) return;
+    consumedAsks.add(pendingAsk.id);
+    sendRef.current(pendingAsk.text, pendingAsk.promptId ?? null).finally(() => onPendingConsumed?.());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingAsk?.id]);
+
+  /* câmera aberta a partir do atalho do painel */
+  useEffect(() => {
+    if (autoCamera && isAiEnabled) fileRef.current?.click();
+  }, [autoCamera]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, busy, draft]);
+
+  /* ---------------------------------------------------------------- foto */
+
+  const processImageFile = async (file) => {
+    if (!file) return;
+    setImageName(file.name);
+    push({ role: "user", text: `📷 ${file.name}` });
+    setBusy(true);
+
+    try {
+      const parsed = await extractFromImage(file);
+      setDraft({
+        kind: parsed.kind ?? "bill",
+        description: parsed.description ?? "",
+        creditor: parsed.creditor ?? "",
+        amount: Number(parsed.amount) || 0,
+        dueDate: parsed.dueDate ?? todayISO(),
+        category: parsed.category ?? "Despesas Extras",
+        subcategory: parsed.subcategory ?? "Outros",
+        confidence: parsed.confidence ?? 0.5,
+        notes: parsed.notes ?? "",
+        cardId: "",
+      });
+      push({
+        role: "assistant",
+        text: `Li o documento${parsed.confidence ? ` (confiança ${Math.round(parsed.confidence * 100)}%)` : ""}. Confira os campos antes de salvar — OCR erra em valor e vencimento.`,
+      });
+    } catch (error) {
+      push({ role: "assistant", text: error.message, isError: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onPickImage = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    await processImageFile(file);
+  };
+
+  const onTakePhoto = async () => {
+    if (!isAiEnabled) {
+      push({ role: "assistant", text: "Para ler fotos eu preciso da chave da Gemini. Sem ela, digite ou fale o valor e o vencimento." });
+      return;
+    }
+    const cap = window.Capacitor;
+    if (!cap?.isNativePlatform?.()) {
+      fileRef.current?.click();
+      return;
+    }
+    try {
+      const { Camera, CameraResultType, CameraSource } = await import("@capacitor/camera");
+      const photo = await Camera.getPhoto({
+        quality: 80,
+        allowEditing: false,
+        resultType: CameraResultType.Uri,
+        source: CameraSource.Camera,
+      });
+      if (!photo.webPath) return;
+      const response = await fetch(photo.webPath);
+      const blob = await response.blob();
+      const file = new File([blob], `boleto.${photo.format ?? "jpg"}`, { type: blob.type || "image/jpeg" });
+      await processImageFile(file);
+    } catch (error) {
+      push({ role: "assistant", text: error?.message || "Não consegui capturar a foto." , isError: true });
+    }
+  };
+
+  /* ------------------------------------------------------------ confirmação */
+
+  const confirmDraft = () => {
+    if (!draft || !draft.amount) return;
+
+    if (draft.kind === "bill") {
+      actions.addBill({
+        creditor: draft.creditor || draft.description || "Boleto",
+        category: draft.category,
+        subcategory: draft.subcategory,
+        totalAmount: draft.amount,
+        dueDate: draft.dueDate || todayISO(),
+        notes: draft.notes || "Lançado pelo Secretário",
+      });
+      push({ role: "assistant", text: `Boleto salvo: ${draft.creditor || draft.description}, ${brl(draft.amount)}, vence em ${draft.dueDate}. O alarme já está armado.` });
+    } else {
+      actions.addExpense({
+        description: draft.description || "Lançamento",
+        amount: draft.amount,
+        category: draft.category,
+        subcategory: draft.subcategory,
+        cardId: draft.cardId || null,
+        cardName: cards.find((card) => card.id === draft.cardId)?.name ?? null,
+        date: draft.date,
+      });
+      push({ role: "assistant", text: `Gasto salvo: ${draft.description}, ${brl(draft.amount)} em ${draft.category}.` });
+    }
+    setDraft(null);
+    setImageName(null);
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="grid size-11 place-items-center rounded-2xl bg-primary text-white">
+            <Bot className="size-5" aria-hidden />
+          </span>
+          <div>
+            <p className="text-sm font-bold text-primary-dark">Secretário IA</p>
+            <p className="text-[11px] text-slate-500">
+              {isAiEnabled ? `Gemini · ${MODEL}` : "Modo local · sem chave de IA"}
+            </p>
+          </div>
+        </div>
+        <Badge tone={isAiEnabled ? "success" : "warn"}>
+          {isAiEnabled ? <Sparkles className="size-3" /> : <WifiOff className="size-3" />}
+          {isAiEnabled ? "online" : "offline"}
+        </Badge>
+      </Card>
+
+      <div className="space-y-3">
+        {messages.map((message) => (
+          <MessageBubble key={message.id} message={message} />
+        ))}
+
+        {messages.length <= 1 ? (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {manifesto.aiAdvisorPrompts.map((prompt) => (
+              <button
+                key={prompt.id}
+                type="button"
+                onClick={() => send(prompt.prompt, prompt.id)}
+                className="rounded-3xl bg-white p-3 text-left text-xs font-semibold text-primary-dark ring-1 ring-primary/5 transition hover:ring-primary/20"
+              >
+                <span className="mb-1 block text-[10px] font-bold text-accent-sky uppercase">{prompt.badge}</span>
+                {prompt.title}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {busy ? (
+          <div className="flex items-center gap-2 text-xs text-slate-400">
+            <Loader2 className="size-4 animate-spin" /> pensando…
+          </div>
+        ) : null}
+        <div ref={bottomRef} />
+      </div>
+
+      {draft ? (
+        <DraftCard
+          draft={draft}
+          cards={cards}
+          imageName={imageName}
+          onChange={setDraft}
+          onConfirm={confirmDraft}
+          onDiscard={() => {
+            setDraft(null);
+            setImageName(null);
+          }}
+        />
+      ) : null}
+
+      <div className="sticky bottom-24 z-10 rounded-3xl bg-white p-2 shadow-[0_10px_40px_-24px_rgba(15,23,42,0.6)] ring-1 ring-primary/10">
+        {speech.error ? <p className="px-2 pb-1 text-[11px] text-red-600">{speech.error}</p> : null}
+        <div className="flex items-end gap-1">
+          <IconButton
+            label={speech.listening ? "Parar de ouvir" : "Falar gasto"}
+            onClick={speech.listening ? speech.stop : speech.start}
+            disabled={!speech.supported}
+            className={speech.listening ? "animate-pulse bg-red-100 text-red-600" : undefined}
+            title={speech.supported ? "Falar" : "Reconhecimento de voz indisponível neste navegador"}
+          >
+            <Mic className="size-5" />
+          </IconButton>
+
+          <IconButton
+            label="Fotografar boleto"
+            onClick={() => onTakePhoto()}
+          >
+            <Camera className="size-5" />
+          </IconButton>
+
+          <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onPickImage} />
+
+          <Textarea
+            rows={1}
+            value={input}
+            placeholder="Gastei 42,90 no mercado…"
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                send(input);
+              }
+            }}
+            className="max-h-28 min-h-11 flex-1 border-0 py-2.5 focus:ring-0"
+          />
+
+          <Button onClick={() => send(input)} disabled={!input.trim() || busy} className="size-11 rounded-2xl p-0">
+            <Send className="size-4" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MessageBubble({ message }) {
+  const isUser = message.role === "user";
+  return (
+    <div className={`flex gap-2 ${isUser ? "flex-row-reverse" : ""}`}>
+      <span
+        className={`mt-1 grid size-8 shrink-0 place-items-center rounded-xl ${
+          isUser ? "bg-slate-200 text-slate-600" : "bg-primary text-white"
+        }`}
+      >
+        {isUser ? <User className="size-4" /> : <Bot className="size-4" />}
+      </span>
+      <div
+        className={`max-w-[85%] rounded-3xl px-4 py-3 text-sm leading-relaxed whitespace-pre-line ${
+          isUser
+            ? "rounded-tr-md bg-primary text-white"
+            : message.isError
+              ? "rounded-tl-md bg-red-50 text-red-700 ring-1 ring-red-100"
+              : "rounded-tl-md bg-white text-ink ring-1 ring-primary/5"
+        }`}
+      >
+        {message.text}
+        {message.sources?.length ? (
+          <div className="mt-2 space-y-1 border-t border-primary/10 pt-2">
+            <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">Fontes</p>
+            {message.sources.slice(0, 3).map((source) => (
+              <a
+                key={source.uri}
+                href={source.uri}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-1 text-[11px] text-primary-bright hover:underline"
+              >
+                <ExternalLink className="size-3" /> {source.title || source.uri}
+              </a>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function DraftCard({ draft, cards, imageName, onChange, onConfirm, onDiscard }) {
+  const update = (patch) => onChange({ ...draft, ...patch });
+  const subcategoryOptions = manifesto.initialData.categories[draft.category] ?? [];
+
+  return (
+    <Card className="border-2 border-dashed border-primary/20 bg-white">
+      <div className="mb-3 flex items-center justify-between">
+        <p className="text-sm font-bold text-primary-dark">Confirmar lançamento</p>
+        {draft.confidence != null ? (
+          <Badge tone={draft.confidence >= 0.7 ? "success" : "warn"}>
+            {Math.round(draft.confidence * 100)}% confiança
+          </Badge>
+        ) : null}
+      </div>
+
+      <div className="mb-3 grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-1">
+        {[
+          { value: "expense", label: "Gasto no cartão" },
+          { value: "bill", label: "Boleto a pagar" },
+        ].map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            onClick={() => update({ kind: option.value })}
+            className={`rounded-xl px-2 py-1.5 text-xs font-semibold transition ${
+              draft.kind === option.value ? "bg-white text-primary shadow-sm" : "text-slate-500"
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Field label={draft.kind === "bill" ? "Beneficiário" : "Descrição"}>
+          <Input
+            value={draft.kind === "bill" ? draft.creditor ?? "" : draft.description ?? ""}
+            onChange={(event) =>
+              update(draft.kind === "bill" ? { creditor: event.target.value } : { description: event.target.value })
+            }
+          />
+        </Field>
+
+        <Field label="Valor (R$)">
+          <Input
+            inputMode="decimal"
+            value={draft.amount}
+            onChange={(event) => update({ amount: Number(String(event.target.value).replace(",", ".")) || 0 })}
+          />
+        </Field>
+
+        <Field label="Categoria">
+          <Select
+            value={draft.category}
+            onChange={(event) => {
+              const category = event.target.value;
+              update({
+                category,
+                subcategory: manifesto.initialData.categories[category]?.[0] ?? "Outros",
+              });
+            }}
+          >
+            {CATEGORY_NAMES.map((category) => (
+              <option key={category}>{category}</option>
+            ))}
+          </Select>
+        </Field>
+
+        <Field label="Subcategoria">
+          <Select value={draft.subcategory} onChange={(event) => update({ subcategory: event.target.value })}>
+            {(subcategoryOptions.length ? subcategoryOptions : ["Outros"]).map((subcategory) => (
+              <option key={subcategory}>{subcategory}</option>
+            ))}
+          </Select>
+        </Field>
+
+        {draft.kind === "bill" ? (
+          <Field label="Vencimento">
+            <Input type="date" value={draft.dueDate} onChange={(event) => update({ dueDate: event.target.value })} />
+          </Field>
+        ) : (
+          <Field label="Cartão">
+            <Select value={draft.cardId ?? ""} onChange={(event) => update({ cardId: event.target.value })}>
+              <option value="">Sem cartão (dinheiro/pix)</option>
+              {cards.map((card) => (
+                <option key={card.id} value={card.id}>
+                  {card.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+      </div>
+
+      {draft.notes ? <p className="text-[11px] text-slate-500">Observação do OCR: {draft.notes}</p> : null}
+      {imageName ? <p className="text-[11px] text-slate-400">Arquivo: {imageName}</p> : null}
+
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <Button variant="ghost" size="sm" onClick={onDiscard}>
+          <Trash2 className="size-4" /> Descartar
+        </Button>
+        <Button size="sm" onClick={onConfirm} disabled={!draft.amount}>
+          <Check className="size-4" /> Salvar <Money value={draft.amount} className="font-bold" />
+        </Button>
+      </div>
+    </Card>
+  );
+}
