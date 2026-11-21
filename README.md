@@ -98,7 +98,7 @@ Todas as variáveis são opcionais e lidas em tempo de build (`import.meta.env`)
 |---|---|
 | `VITE_GEMINI_API_KEY` | Secretário em modo local; OCR e busca web desativados (apenas dev) |
 | `VITE_GEMINI_PROXY_URL` | usa o proxy serverless (chave fora do bundle); se ausente e houver chave direta, usa a chave direta |
-| `VITE_GEMINI_MODEL` | usa `gemini-2.5-flash` |
+| `VITE_GEMINI_MODEL` | usa `gemini-3.8-flash` |
 | `VITE_FIREBASE_*` | persistência em `localStorage`, sem sincronização |
 
 > **Firestore:** o app grava o estado inteiro em `appState/main`. Em produção,
@@ -121,6 +121,21 @@ usa a chave direta (apenas dev) ou cai no modo local. O proxy aplica rate
 limit por IP e teto de tokens por requisição; para produção real, troque o
 rate limit por um contador no Firestore/Redis e adicione autenticação do
 usuário.
+
+### WhatsApp (Cloud API, dossiê 3)
+
+Webhook scaffold em `functions/webhook.js`. Deploy:
+```bash
+firebase functions:secrets:set WHATSAPP_TOKEN
+firebase functions:secrets:set WHATSAPP_PHONE_NUMBER_ID
+firebase functions:secrets:set WHATSAPP_VERIFY_TOKEN
+firebase deploy --only functions:webhook
+```
+Configure a URL resultante no painel da Meta como Callback URL do webhook
+(verificação via `hub.challenge`). O webhook recebe texto e áudio (transcrito via Gemini), responde com botões
+de confirmação (`confirm_*`/`cancel_*`) e grava o lançamento em
+`users/{phone}/expenses` após a confirmação. Imagens/documentos são
+reconhecidos mas o OCR por foto chega em breve.
 
 ## Estrutura
 
@@ -173,7 +188,7 @@ recente.
 
 | Manifesto | Implementado | Motivo |
 |---|---|---|
-| `gemini-2.5-flash-preview-09-2025` | `gemini-2.5-flash`, configurável | o preview citado não está mais disponível |
+| `gemini-2.5-flash-preview-09-2025` | `gemini-3.8-flash`, configurável | o preview citado não está mais disponível; 2.5-flash bloqueado para novas chaves |
 | `status` gravado no JSON do boleto | derivado de `paidAmount` | evita estado inconsistente após baixa parcial |
 | alarme "08:30" como horário fixo | verificação a cada 30 s com o app aberto | web app não agenda execução com a aba fechada |
 | `date: "Hoje, 10:15"` | timestamp local ISO | ordenação e filtro por mês |

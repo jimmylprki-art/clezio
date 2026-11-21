@@ -18,9 +18,10 @@
 
 const { onRequest } = require("firebase-functions/v2/https");
 require("./alerts.js");
+require("./webhook.js");
 const { GoogleGenAI } = require("@google/genai");
 
-const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const MAX_OUTPUT_TOKENS = 1024;
 const RATE_LIMIT_PER_MINUTE = 30;
 

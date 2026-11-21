@@ -10,9 +10,11 @@ dist-ssr
 
 # Capacitor / nativo
 android/.gradle
+android/.idea
 android/build
 android/app/build
 android/local.properties
+android/gradle/gradle-daemon-jvm.properties
 ios/App/build
 ios/App/Pods
 .capacitor

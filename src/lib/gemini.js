@@ -11,7 +11,7 @@ import { todayISO } from "./format.js";
 const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
 const proxyUrl = import.meta.env.VITE_GEMINI_PROXY_URL;
 
-export const MODEL = import.meta.env.VITE_GEMINI_MODEL || "gemini-2.5-flash";
+export const MODEL = import.meta.env.VITE_GEMINI_MODEL || "gemini-3.8-flash";
 // A IA está habilitada se houver chave direta (dev) OU um proxy configurado (prod).
 export const isAiEnabled = Boolean(apiKey || proxyUrl);
 export const usesProxy = Boolean(proxyUrl);
