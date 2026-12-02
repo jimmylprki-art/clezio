@@ -21,3 +21,9 @@ ios/App/Pods
 
 # graphify (gerado)
 graphify-out/cache
+
+# Skills de agente e grafo gerado (reinstaláveis com 'npx skills add')
+.agents
+.claude
+graphify-out
+skills-lock.json
