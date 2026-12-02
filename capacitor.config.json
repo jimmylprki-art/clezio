@@ -1,6 +1,6 @@
 {
   "appId": "com.clezio.app",
-  "appName": "Clézio",
+  "appName": "Clezio",
   "webDir": "dist",
   "server": {
     "androidScheme": "https"

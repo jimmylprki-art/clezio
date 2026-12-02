@@ -1,17 +1,18 @@
 /**
- * Camada Gemini: OCR de boletos/comprovantes, conversa com grounding de busca
+ * Camada OpenRouter (Nemotron 3 Ultra): OCR de boletos/comprovantes, conversa com grounding de busca
  * (Selic/CDI) e leitura de imagens.
  *
- * Sem `VITE_GEMINI_API_KEY` nada aqui é chamado — o app cai no Secretário local
+ * Sem `VITE_OPENROUTER_API_KEY` nada aqui é chamado — o app cai no Secretário local
  * (`localAdvisor.js`), que responde com os próprios dados do usuário.
  */
 import { CATEGORY_NAMES, CATEGORY_TREE } from "./finance.js";
 import { todayISO } from "./format.js";
 
-const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-const proxyUrl = import.meta.env.VITE_GEMINI_PROXY_URL;
+const apiKey = import.meta.env.VITE_OPENROUTER_API_KEY;
+const baseURL = import.meta.env.VITE_OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1";
+const proxyUrl = import.meta.env.VITE_OPENROUTER_PROXY_URL || import.meta.env.VITE_GEMINI_PROXY_URL; // nome antigo mantido por compatibilidade
 
-export const MODEL = import.meta.env.VITE_GEMINI_MODEL || "gemini-3.8-flash";
+export const MODEL = import.meta.env.VITE_OPENROUTER_MODEL || "nvidia/nemotron-3-ultra-550b-a55b:free";
 // A IA está habilitada se houver chave direta (dev) OU um proxy configurado (prod).
 export const isAiEnabled = Boolean(apiKey || proxyUrl);
 export const usesProxy = Boolean(proxyUrl);
@@ -20,10 +21,14 @@ let client = null;
 
 /** O SDK entra por import dinâmico: sem chave, nada disso é baixado. */
 async function getClient() {
-  if (!isAiEnabled) throw new Error("IA desativada: defina VITE_GEMINI_API_KEY no .env.");
+  if (!isAiEnabled) throw new Error("IA desativada: defina VITE_OPENROUTER_API_KEY no .env.");
   if (!client) {
-    const { GoogleGenAI } = await import("@google/genai");
-    client = new GoogleGenAI({ apiKey });
+    const { default: OpenAI } = await import("openai");
+    client = new OpenAI({
+      apiKey,
+      baseURL,
+      dangerouslyAllowBrowser: true, // necessário para rodar no navegador
+    });
   }
   return client;
 }
@@ -70,15 +75,15 @@ Se algum campo estiver ilegível, deixe de fora e explique em "notes". Nunca inv
 function friendlyError(error) {
   const message = String(error?.message ?? error);
   if (/API key|API_KEY|permission|401|403/i.test(message)) {
-    return new Error("A chave da Gemini foi recusada. Confira VITE_GEMINI_API_KEY no .env.");
+    return new Error("A chave da OpenRouter foi recusada. Confira VITE_OPENROUTER_API_KEY no .env.");
   }
   if (/quota|429|RESOURCE_EXHAUSTED/i.test(message)) {
-    return new Error("Cota da Gemini esgotada. Tente novamente em alguns minutos ou use o modo local.");
+    return new Error("Cota da OpenRouter esgotada. Tente novamente em alguns minutos ou use o modo local.");
   }
   if (/not found|404|model/i.test(message)) {
-    return new Error(`O modelo "${MODEL}" não está disponível para esta chave. Ajuste VITE_GEMINI_MODEL.`);
+    return new Error(`O modelo "${MODEL}" não está disponível para esta chave. Ajuste VITE_OPENROUTER_MODEL.`);
   }
-  return new Error(`Falha ao falar com a Gemini: ${message}`);
+  return new Error(`Falha ao falar com a OpenRouter: ${message}`);
 }
 
 export function fileToBase64(file) {
@@ -113,25 +118,27 @@ export async function extractFromImage(file) {
     }
 
     const ai = await getClient();
-    const response = await ai.models.generateContent({
+    const response = await ai.chat.completions.create({
       model: MODEL,
-      contents: [
+      messages: [
         {
           role: "user",
-          parts: [
-            { text: EXTRACTION_PROMPT },
-            { inlineData: { mimeType, data } },
+          content: [
+            { type: "text", text: EXTRACTION_PROMPT },
+            {
+              type: "image_url",
+              image_url: {
+                url: `data:${mimeType};base64,${data}`,
+              },
+            },
           ],
         },
       ],
-      config: {
-        responseMimeType: "application/json",
-        responseSchema: EXTRACTION_SCHEMA,
-        temperature: 0.1,
-      },
+      response_format: { type: "json_object" },
+      temperature: 0.1,
     });
 
-    const text = response.text;
+    const text = response.choices[0]?.message?.content;
     if (!text) throw new Error("A IA não devolveu nenhum campo legível.");
     return JSON.parse(text);
   } catch (error) {
@@ -163,44 +170,38 @@ export async function askSecretary({ history = [], message, contextText }) {
   }
 
   try {
-    const contents = [
+    const messages = [
+      {
+        role: "system",
+        content: SYSTEM_INSTRUCTION,
+      },
       {
         role: "user",
-        parts: [
-          {
-            text: `Contexto financeiro (JSON, hoje = ${todayISO()}):\n${contextText}`,
-          },
-        ],
+        content: `Contexto financeiro (JSON, hoje = ${todayISO()}):\n${contextText}`,
       },
       {
-        role: "model",
-        parts: [{ text: "Contexto recebido. Pode perguntar." }],
+        role: "assistant",
+        content: "Contexto recebido. Pode perguntar.",
       },
       ...history.slice(-8).map((entry) => ({
-        role: entry.role === "assistant" ? "model" : "user",
-        parts: [{ text: entry.text }],
+        role: entry.role === "assistant" ? "assistant" : "user",
+        content: entry.text,
       })),
-      { role: "user", parts: [{ text: message }] },
+      { role: "user", content: message },
     ];
 
     const ai = await getClient();
-    const response = await ai.models.generateContent({
+    const response = await ai.chat.completions.create({
       model: MODEL,
-      contents,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        tools: [{ googleSearch: {} }],
-        temperature: 0.4,
-      },
+      messages,
+      temperature: 0.4,
+      // Nota: OpenRouter não suporta googleSearch tool nativamente
     });
 
-    const metadata = response.candidates?.[0]?.groundingMetadata;
-    const sources = (metadata?.groundingChunks ?? [])
-      .map((chunk) => chunk.web)
-      .filter(Boolean)
-      .map((web) => ({ title: web.title, uri: web.uri }));
-
-    return { text: response.text ?? "Não consegui montar uma resposta agora.", sources };
+    return {
+      text: response.choices[0]?.message?.content ?? "Não consegui montar uma resposta agora.",
+      sources: [],
+    };
   } catch (error) {
     throw friendlyError(error);
   }

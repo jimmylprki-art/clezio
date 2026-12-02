@@ -1,7 +1,7 @@
 # Clézio · Secretário de Bolso
 
 Assistente pessoal e controle financeiro inteligente — implementação do manifesto
-`src/data/manifesto.json` (React + Tailwind + Lucide, Firestore opcional, Gemini
+`src/data/manifesto.json` (React + Tailwind + Lucide, Firestore opcional, Nemotron 3 Ultra via OpenRouter
 para OCR/voz/pesquisa).
 
 Mobile-first, sem backend obrigatório: sem configuração, o app roda inteiro no
@@ -96,27 +96,27 @@ Todas as variáveis são opcionais e lidas em tempo de build (`import.meta.env`)
 
 | Variável | Efeito quando ausente |
 |---|---|
-| `VITE_GEMINI_API_KEY` | Secretário em modo local; OCR e busca web desativados (apenas dev) |
-| `VITE_GEMINI_PROXY_URL` | usa o proxy serverless (chave fora do bundle); se ausente e houver chave direta, usa a chave direta |
-| `VITE_GEMINI_MODEL` | usa `gemini-3.8-flash` |
+| `VITE_OPENROUTER_API_KEY` | Secretário em modo local; OCR e busca web desativados (apenas dev) |
+| `VITE_OPENROUTER_PROXY_URL` | usa o proxy serverless (chave fora do bundle); se ausente e houver chave direta, usa a chave direta |
+| `VITE_OPENROUTER_MODEL` | usa `nvidia/nemotron-3-ultra-550b-a55b:free` |
 | `VITE_FIREBASE_*` | persistência em `localStorage`, sem sincronização |
 
 > **Firestore:** o app grava o estado inteiro em `appState/main`. Em produção,
 > proteja o documento com regras (autenticação obrigatória) antes de publicar —
 > a chave do Firebase no bundle é pública por natureza.
 
-### Proxy da Gemini (produção, dossiê 5.1)
+### Proxy do OpenRouter (Nemotron 3 Ultra — produção, dossiê 5.1)
 
-A chave da Gemini não deve ir para o bundle. Use o proxy em `functions/`
+A chave do OpenRouter não deve ir para o bundle. Use o proxy em `functions/`
 (Firebase Functions v2):
 
 ```bash
 cd functions && npm install
-firebase functions:secrets:set GEMINI_API_KEY   # cola a chave quando pedido
+firebase functions:secrets:set OPENROUTER_API_KEY   # cola a chave quando pedido
 firebase deploy --only functions:geminiProxy
 ```
 
-Copie a URL retornada para `VITE_GEMINI_PROXY_URL` no `.env`. Sem ela, o app
+Copie a URL retornada para `VITE_OPENROUTER_PROXY_URL` no `.env`. Sem ela, o app
 usa a chave direta (apenas dev) ou cai no modo local. O proxy aplica rate
 limit por IP e teto de tokens por requisição; para produção real, troque o
 rate limit por um contador no Firestore/Redis e adicione autenticação do
@@ -132,7 +132,7 @@ firebase functions:secrets:set WHATSAPP_VERIFY_TOKEN
 firebase deploy --only functions:webhook
 ```
 Configure a URL resultante no painel da Meta como Callback URL do webhook
-(verificação via `hub.challenge`). O webhook recebe texto e áudio (transcrito via Gemini), responde com botões
+(verificação via `hub.challenge`). O webhook recebe texto e áudio (transcrito via Nemotron 3 Ultra), responde com botões
 de confirmação (`confirm_*`/`cancel_*`) e grava o lançamento em
 `users/{phone}/expenses` após a confirmação. Imagens/documentos são
 reconhecidos mas o OCR por foto chega em breve.
@@ -146,7 +146,7 @@ src/
     format.js              moeda, datas locais, rótulos relativos
     finance.js             regras: status, saldo, 50/30/20, otimizador de cartão
     alarm.js               escada de alertas, bipe (Web Audio), notificações
-    gemini.js              OCR com schema de resposta + conversa com grounding
+    gemini.js                  OCR com schema de resposta + conversa (Nemotron 3 Ultra)
     localAdvisor.js        parser de frase e respostas sem IA
     persistence.js         localStorage + Firestore (SDK por import dinâmico)
     context.js             resumo financeiro enviado à IA
@@ -188,7 +188,7 @@ recente.
 
 | Manifesto | Implementado | Motivo |
 |---|---|---|
-| `gemini-2.5-flash-preview-09-2025` | `gemini-3.8-flash`, configurável | o preview citado não está mais disponível; 2.5-flash bloqueado para novas chaves |
+| `gemini-2.5-flash-preview-09-2025` | `nvidia/nemotron-3-ultra-550b-a55b:free`, configurável | o preview citado não está mais disponível; 2.5-flash bloqueado para novas chaves; migrou para Nemotron 3 Ultra via OpenRouter |
 | `status` gravado no JSON do boleto | derivado de `paidAmount` | evita estado inconsistente após baixa parcial |
 | alarme "08:30" como horário fixo | verificação a cada 30 s com o app aberto | web app não agenda execução com a aba fechada |
 | `date: "Hoje, 10:15"` | timestamp local ISO | ordenação e filtro por mês |
@@ -197,7 +197,7 @@ recente.
 
 - **Alarme com a aba fechada** exige service worker + push (próxima fase). Hoje o
   bipe e a notificação só acontecem com o app aberto.
-- **OCR depende da chave da Gemini.** Toda leitura cai numa tela de confirmação:
+- **OCR depende da chave do OpenRouter.** Toda leitura cai numa tela de confirmação:
   valor e vencimento precisam ser conferidos por quem conhece o documento.
 - **Reconhecimento de voz** não existe no Firefox; o botão do microfone fica
   desabilitado em vez de falhar em silêncio.
@@ -207,4 +207,4 @@ recente.
 
 1. Service worker com push para os alarmes fora da aba.
 2. Firebase Auth + regras por `uid`.
-3. Proxy da Gemini em produção (functions/) + rate limit real.
+3. Proxy do OpenRouter (Nemotron 3 Ultra) em produção (functions/) + rate limit real.
