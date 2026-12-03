@@ -29,3 +29,35 @@ describe('ai: config', () => {
     expect(PROVIDERS.map(p => p.id)).toEqual(['groq', 'gemini'])
   })
 })
+
+describe('ai: cache', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    global.localStorage = {
+      store: {},
+      getItem(key) { return this.store[key] || null },
+      setItem(key, value) { this.store[key] = value },
+      removeItem(key) { delete this.store[key] },
+      clear() { this.store = {} },
+    }
+  })
+
+  it('retorna null quando não há cache', async () => {
+    const { getCachedAnswer } = await import('../ai.js')
+    expect(getCachedAnswer('k', 'ctx')).toBeNull()
+  })
+
+  it('guarda e recupera resposta com provedor', async () => {
+    const { setCachedAnswer, getCachedAnswer } = await import('../ai.js')
+    setCachedAnswer('k', 'ctx', { text: 'resp', sources: [] }, { id: 'gemini', label: 'Gemini' })
+    const hit = getCachedAnswer('k', 'ctx')
+    expect(hit).toEqual({ text: 'resp', sources: [], provider: { id: 'gemini', label: 'Gemini' } })
+  })
+
+  it('expira em 24 h', async () => {
+    const { setCachedAnswer, getCachedAnswer } = await import('../ai.js')
+    setCachedAnswer('k', 'ctx', { text: 'resp' }, { id: 'gemini' })
+    vi.advanceTimersByTime(25 * 60 * 60 * 1000)
+    expect(getCachedAnswer('k', 'ctx')).toBeNull()
+  })
+})

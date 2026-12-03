@@ -53,6 +53,40 @@ export function providerLabel() {
 }
 export function lastProvider() { return lastUsedProvider }
 
+// Cache de chat (24h, hash pergunta + contexto)
+const CACHE_KEY = 'ai.chat.cache'
+const CACHE_TTL = 24 * 60 * 60 * 1000
+
+function cacheKey(message, contextSummary) {
+  const s = `${message}|${contextSummary}`.slice(0, 500)
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = Math.imul(31, h) + s.charCodeAt(i) | 0
+  return String(h >>> 0)
+}
+
+export function getCachedAnswer(message, contextSummary) {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY)
+    if (!raw) return null
+    const store = JSON.parse(raw)
+    const k = cacheKey(message, contextSummary)
+    const entry = store[k]
+    if (!entry) return null
+    if (Date.now() - entry.ts > CACHE_TTL) return null
+    return { text: entry.text, sources: entry.sources || [], provider: entry.provider }
+  } catch { return null }
+}
+
+export function setCachedAnswer(message, contextSummary, answer, provider) {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY)
+    const store = raw ? JSON.parse(raw) : {}
+    const k = cacheKey(message, contextSummary)
+    store[k] = { text: answer.text, sources: answer.sources || [], provider, ts: Date.now() }
+    localStorage.setItem(CACHE_KEY, JSON.stringify(store))
+  } catch {}
+}
+
 // Placeholders para as funções que virão nas próximas tasks
 export async function extractFromImage(file) {
   throw new Error('Não implementado')
