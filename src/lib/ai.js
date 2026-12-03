@@ -87,6 +87,49 @@ export function setCachedAnswer(message, contextSummary, answer, provider) {
   } catch {}
 }
 
+// Cooldown persistente por provedor (diário até meia-noite + 60s transitório)
+const COOLDOWN_KEY = 'ai.provider.cooldown'
+
+function readCooldown() {
+  try { return JSON.parse(localStorage.getItem(COOLDOWN_KEY) || '{}') } catch { return {} }
+}
+function writeCooldown(o) { try { localStorage.setItem(COOLDOWN_KEY, JSON.stringify(o)) } catch {} }
+
+function midnightToday() {
+  const d = new Date()
+  d.setHours(24, 0, 0, 0)
+  return d.getTime()
+}
+
+export function isProviderAvailable(id) {
+  const cd = readCooldown()
+  const entry = cd[id]
+  if (!entry) return true
+  if (entry.until && Date.now() < entry.until) return false
+  if (entry.dailyUntil && Date.now() < entry.dailyUntil) return false
+  return true
+}
+
+export function markProviderExhausted(id, isDaily) {
+  const cd = readCooldown()
+  const now = Date.now()
+  if (isDaily) {
+    cd[id] = { dailyUntil: midnightToday() }
+  } else {
+    cd[id] = { until: now + 60_000 }
+  }
+  writeCooldown(cd)
+}
+
+export function getNextProvider(requireVision) {
+  for (const p of PROVIDERS) {
+    if (requireVision && !p.vision) continue
+    if (!import.meta.env[p.apiKeyEnv]) continue
+    if (isProviderAvailable(p.id)) return p
+  }
+  return null
+}
+
 // Placeholders para as funções que virão nas próximas tasks
 export async function extractFromImage(file) {
   throw new Error('Não implementado')

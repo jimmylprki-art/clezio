@@ -61,3 +61,55 @@ describe('ai: cache', () => {
     expect(getCachedAnswer('k', 'ctx')).toBeNull()
   })
 })
+
+describe('ai: cooldown', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-02T10:00:00'))
+    global.localStorage = {
+      store: {},
+      getItem(key) { return this.store[key] || null },
+      setItem(key, value) { this.store[key] = value },
+      removeItem(key) { delete this.store[key] },
+      clear() { this.store = {} },
+    }
+  })
+
+  it('provedor disponível quando sem registro', async () => {
+    const { isProviderAvailable } = await import('../ai.js')
+    expect(isProviderAvailable('gemini')).toBe(true)
+  })
+
+  it('cooldown de 60 s após 429 transitório', async () => {
+    const { isProviderAvailable, markProviderExhausted } = await import('../ai.js')
+    markProviderExhausted('gemini', false)
+    expect(isProviderAvailable('gemini')).toBe(false)
+    vi.advanceTimersByTime(61 * 1000)
+    expect(isProviderAvailable('gemini')).toBe(true)
+  })
+
+  it('cooldown diário até meia-noite após cota diária', async () => {
+    const { isProviderAvailable, markProviderExhausted } = await import('../ai.js')
+    markProviderExhausted('gemini', true)
+    expect(isProviderAvailable('gemini')).toBe(false)
+    vi.setSystemTime(new Date('2026-12-03T00:01:00'))
+    expect(isProviderAvailable('gemini')).toBe(true)
+  })
+
+  it('getNextProvider pula provedor em cooldown', async () => {
+    vi.resetModules()
+    vi.stubEnv('VITE_GEMINI_API_KEY', 'k1')
+    vi.stubEnv('VITE_GROQ_API_KEY', 'k2')
+    vi.stubEnv('VITE_OPENROUTER_API_KEY', 'k3')
+    const { getNextProvider, markProviderExhausted } = await import('../ai.js')
+    markProviderExhausted('gemini', true)
+    const p = getNextProvider(false)
+    expect(p.id).toBe('groq')
+  })
+
+  it('getNextProvider com visão só considera vision:true', async () => {
+    const { getNextProvider } = await import('../ai.js')
+    const p = getNextProvider(true)
+    expect(p).toBeTruthy()
+  })
+})
