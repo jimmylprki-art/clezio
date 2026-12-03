@@ -15,7 +15,7 @@ import {
 import { useSpeech } from "../hooks/useSpeech.js";
 import { CATEGORY_NAMES, manifesto } from "../lib/finance.js";
 import { brl, todayISO, uid } from "../lib/format.js";
-import { extractFromImage, isAiEnabled, MODEL, askSecretary } from "../lib/gemini.js";
+import { extractFromImage, isAiEnabled, askSecretary, providerLabel } from "../lib/ai.js";
 import { contextAsText } from "../lib/context.js";
 import { localAnswer, parseEntry } from "../lib/localAdvisor.js";
 import { useFinance } from "../state/financeContext.js";
@@ -224,7 +224,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
           <div>
             <p className="text-sm font-bold text-primary-dark">Secretário IA</p>
             <p className="text-[11px] text-slate-500">
-              {isAiEnabled ? `Gemini · ${MODEL}` : "Modo local · sem chave de IA"}
+              {providerLabel()}
             </p>
           </div>
         </div>

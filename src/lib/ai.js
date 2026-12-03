@@ -84,8 +84,7 @@ export function setCachedAnswer(message, contextSummary, answer, provider) {
     const k = cacheKey(message, contextSummary)
     store[k] = { text: answer.text, sources: answer.sources || [], provider, ts: Date.now() }
     localStorage.setItem(CACHE_KEY, JSON.stringify(store))
-  } catch {}
-}
+  } catch {/* empty */}}
 
 // Cooldown persistente por provedor (diário até meia-noite + 60s transitório)
 const COOLDOWN_KEY = 'ai.provider.cooldown'
@@ -93,7 +92,7 @@ const COOLDOWN_KEY = 'ai.provider.cooldown'
 function readCooldown() {
   try { return JSON.parse(localStorage.getItem(COOLDOWN_KEY) || '{}') } catch { return {} }
 }
-function writeCooldown(o) { try { localStorage.setItem(COOLDOWN_KEY, JSON.stringify(o)) } catch {} }
+function writeCooldown(o) { try { localStorage.setItem(COOLDOWN_KEY, JSON.stringify(o)) } catch {/* empty */} }
 
 function midnightToday() {
   const d = new Date()
@@ -130,11 +129,90 @@ export function getNextProvider(requireVision) {
   return null
 }
 
-// Placeholders para as funções que virão nas próximas tasks
-export async function extractFromImage(file) {
-  throw new Error('Não implementado')
+// Prompt de extração de OCR
+const EXTRACTION_PROMPT = `Leia este documento financeiro brasileiro (boleto, fatura, comprovante ou nota) e extraia os campos.
+Hoje é ${new Date().toISOString().slice(0,10)}.
+Se o documento trouxer vencimento sem ano, assuma o ano corrente e, se a data já passou mais de 6 meses, o próximo ano.
+Categorias permitidas: Moradia, Alimentação, Transporte, Saúde, Lazer, Cartão de Crédito, Despesas Extras.
+Se algum campo estiver ilegível, deixe de fora e explique em "notes". Nunca invente valor.
+Responda APENAS com JSON válido.`
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const result = String(reader.result)
+      resolve(result.slice(result.indexOf(',') + 1))
+    }
+    reader.onerror = () => reject(new Error('Não consegui ler o arquivo.'))
+    reader.readAsDataURL(file)
+  })
 }
 
+function parseLenientJSON(text) {
+  const cleaned = text.replace(/^```(?:json)?\n?/i, '').replace(/```$/, '').trim()
+  try { return JSON.parse(cleaned) } catch {
+    const match = cleaned.match(/\{[\s\S]*\}/)
+    if (match) return JSON.parse(match[0])
+    throw new Error('A IA não devolveu JSON legível.')
+  }
+}
+
+async function tryVisionProvider(provider, base64, mimeType) {
+  const key = import.meta.env[provider.apiKeyEnv]
+  const res = await fetch(`${provider.baseURL}chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model: provider.visionModel,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'text', text: EXTRACTION_PROMPT },
+          { type: 'image_url', image_url: { url: `data:${mimeType};base64,${base64}` } }
+        ]
+      }],
+      temperature: 0.1,
+      max_tokens: 1024,
+    }),
+    signal: AbortSignal.timeout(30_000),
+  })
+  if (!res.ok) {
+    const retryAfter = res.headers.get('retry-after')
+    const isDaily = res.status === 402 || res.status === 403 || (res.status === 429 && retryAfter && Number(retryAfter) > 300)
+    throw { status: res.status, isDaily }
+  }
+  const data = await res.json()
+  return parseLenientJSON(data.choices?.[0]?.message?.content || '')
+}
+
+export async function extractFromImage(file) {
+  if (!isAiEnabled || usesProxy) {
+    throw new Error('OCR indisponível no servidor (chave de IA não configurada).')
+  }
+  const data = await fileToBase64(file)
+  const mimeType = file.type || 'image/jpeg'
+
+  for (const provider of PROVIDERS) {
+    if (!provider.vision) continue
+    if (!import.meta.env[provider.apiKeyEnv]) continue
+    if (!isProviderAvailable(provider.id)) continue
+    try {
+      const parsed = await tryVisionProvider(provider, data, mimeType)
+      lastUsedProvider = provider
+      return parsed
+    } catch (err) {
+      if (err.status && [401,402,403,404,429,500,502,503,504].includes(err.status)) {
+        markProviderExhausted(provider.id, err.isDaily)
+        continue
+      }
+      throw err
+    }
+  }
+  throw new Error('OCR indisponível: cota esgotada em todos os provedores. Digite o valor e vencimento manualmente.')
+}
+
+// SYSTEM INSTRUCTION para o Secretário
 const SYSTEM_INSTRUCTION = `Você é o Clézio, secretário financeiro pessoal do usuário.
 Responda em português do Brasil, direto ao ponto, em no máximo 6 frases curtas quando a pergunta não pedir um plano.
 Use exclusivamente os dados do contexto financeiro para falar de valores; se um dado não estiver lá, diga o que falta em vez de estimar.
@@ -152,6 +230,7 @@ function buildMessages(message, contextText, history) {
   ]
 }
 
+// tryProvider para askSecretary - usa o baseURL do provedor
 async function tryProvider(provider, messages) {
   const key = import.meta.env[provider.apiKeyEnv]
   const res = await fetch(`${provider.baseURL}chat/completions`, {
@@ -174,10 +253,12 @@ async function tryProvider(provider, messages) {
   return data.choices?.[0]?.message?.content || ''
 }
 
-function localAdvisorFallback(message, contextText) {
+// Fallback local simples
+function localAdvisorFallback(/* message, contextText */) {
   return 'Modo local ativado.'
 }
 
+// askSecretary com cache, cooldown e fallback por provedor
 export async function askSecretary({ history = [], message, contextText }) {
   if (!isAiEnabled || usesProxy) {
     return { text: 'IA indisponível.', sources: [], provider: null }
