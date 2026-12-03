@@ -134,6 +134,82 @@ export function getNextProvider(requireVision) {
 export async function extractFromImage(file) {
   throw new Error('Não implementado')
 }
+
+const SYSTEM_INSTRUCTION = `Você é o Clézio, secretário financeiro pessoal do usuário.
+Responda em português do Brasil, direto ao ponto, em no máximo 6 frases curtas quando a pergunta não pedir um plano.
+Use exclusivamente os dados do contexto financeiro para falar de valores; se um dado não estiver lá, diga o que falta em vez de estimar.
+Valores sempre em reais (R$ 0,00) e datas no formato dd/mm.
+Quando houver risco (vencido, rotativo, limite estourado), comece por ele.
+Nunca peça senha, número de cartão, CVV ou token de acesso.`
+
+function buildMessages(message, contextText, history) {
+  return [
+    { role: 'system', content: SYSTEM_INSTRUCTION },
+    { role: 'user', content: `Contexto financeiro (JSON):\n${contextText}` },
+    { role: 'assistant', content: 'Contexto recebido. Pode perguntar.' },
+    ...history.slice(-8).map(e => ({ role: e.role === 'assistant' ? 'assistant' : 'user', content: e.text })),
+    { role: 'user', content: message },
+  ]
+}
+
+async function tryProvider(provider, messages) {
+  const key = import.meta.env[provider.apiKeyEnv]
+  const res = await fetch(`${provider.baseURL}chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model: provider.chatModel,
+      messages,
+      temperature: 0.4,
+      max_tokens: 1024,
+    }),
+    signal: AbortSignal.timeout(20_000),
+  })
+  if (!res.ok) {
+    const retryAfter = res.headers.get('retry-after')
+    const isDaily = res.status === 402 || res.status === 403 || (res.status === 429 && retryAfter && Number(retryAfter) > 300)
+    throw { status: res.status, isDaily, retryAfter }
+  }
+  const data = await res.json()
+  return data.choices?.[0]?.message?.content || ''
+}
+
+function localAdvisorFallback(message, contextText) {
+  return 'Modo local ativado.'
+}
+
 export async function askSecretary({ history = [], message, contextText }) {
-  throw new Error('Não implementado')
+  if (!isAiEnabled || usesProxy) {
+    return { text: 'IA indisponível.', sources: [], provider: null }
+  }
+  const cached = getCachedAnswer(message, contextText)
+  if (cached) {
+    lastUsedProvider = cached.provider
+    return { text: cached.text, sources: cached.sources, provider: cached.provider }
+  }
+
+  const messages = buildMessages(message, contextText, history)
+  for (const provider of PROVIDERS) {
+    if (!import.meta.env[provider.apiKeyEnv]) continue
+    if (!isProviderAvailable(provider.id)) continue
+    try {
+      const text = await tryProvider(provider, messages)
+      lastUsedProvider = provider
+      const answer = { text, sources: [] }
+      setCachedAnswer(message, contextText, answer, provider)
+      return { ...answer, provider }
+    } catch (err) {
+      if (err.status && [401,402,403,404,429,500,502,503,504].includes(err.status)) {
+        markProviderExhausted(provider.id, err.isDaily)
+        continue
+      }
+      throw err
+    }
+  }
+  // todos falharam
+  return {
+    text: 'Não consegui falar com a IA agora (cota esgotada). Respondo com seus dados: ' + localAdvisorFallback(message, contextText),
+    sources: [],
+    provider: null,
+  }
 }

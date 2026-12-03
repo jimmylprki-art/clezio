@@ -113,3 +113,51 @@ describe('ai: cooldown', () => {
     expect(p).toBeTruthy()
   })
 })
+
+describe('ai: askSecretary', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    global.localStorage = {
+      store: {},
+      getItem(key) { return this.store[key] || null },
+      setItem(key, value) { this.store[key] = value },
+      removeItem(key) { delete this.store[key] },
+      clear() { this.store = {} },
+    }
+    global.fetch = vi.fn()
+    vi.stubEnv('VITE_GEMINI_API_KEY', 'k1')
+    vi.stubEnv('VITE_GROQ_API_KEY', 'k2')
+    vi.stubEnv('VITE_OPENROUTER_API_KEY', 'k3')
+    vi.stubEnv('VITE_OPENROUTER_PROXY_URL', '')
+    vi.stubEnv('VITE_AI_PROXY_URL', '')
+  })
+
+  it('retorna do cache se hit', async () => {
+    const { askSecretary, setCachedAnswer } = await import('../ai.js')
+    setCachedAnswer('oi', 'ctx', { text: 'cached', sources: [] }, { id: 'gemini', label: 'Gemini' })
+    const r = await askSecretary({ message: 'oi', contextText: 'ctx' })
+    expect(r.text).toBe('cached')
+    expect(r.provider.id).toBe('gemini')
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('tenta provedores em ordem; 429 no primeiro usa o segundo', async () => {
+    const { askSecretary } = await import('../ai.js')
+    fetch
+      .mockResolvedValueOnce({ ok: false, status: 429, headers: { get: () => '1' } })
+      .mockResolvedValueOnce({
+        ok: true, json: async () => ({ choices: [{ message: { content: 'ok' } }] })
+      })
+    const r = await askSecretary({ message: 'teste', contextText: 'ctx' })
+    expect(r.text).toBe('ok')
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('todos falham → resposta local amigável', async () => {
+    const { askSecretary } = await import('../ai.js')
+    fetch.mockResolvedValue({ ok: false, status: 429, headers: { get: () => '1' } })
+    const r = await askSecretary({ message: 'teste', contextText: 'ctx' })
+    expect(r.text.toLowerCase()).toContain('modo local')
+    expect(r.provider).toBeNull()
+  })
+})
