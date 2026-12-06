@@ -190,7 +190,8 @@ function Toggle({ icon: Icon, title, description, checked, onChange }) {
 
 /** Lançamentos externos: chave do dono, link do funcionário e status da sincronização. */
 function ExternalSection() {
-  const { external } = useFinance();
+  const { external, user } = useFinance();
+  const [confirmRotate, setConfirmRotate] = useState(false);
   const [url, setUrl] = useState(external.config.url);
   const [ownerKey, setOwnerKey] = useState(external.config.ownerKey);
   const [link, setLink] = useState("");
@@ -214,14 +215,36 @@ function ExternalSection() {
     }
   };
 
+  const rotate = async () => {
+    setConfirmRotate(false);
+    setMessage("");
+    try {
+      setLink(await external.rotateLink());
+      setMessage("Link trocado. O antigo não funciona mais — mande o novo para quem lança as contas.");
+    } catch {
+      setMessage("Não consegui trocar o link agora.");
+    }
+  };
+
+  const fields = (
+    <>
+      <Field label="Endereço do servidor" htmlFor="ext-url">
+        <Input id="ext-url" inputMode="url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://clezio-ia….workers.dev" />
+      </Field>
+      <Field label="Chave do dono" htmlFor="ext-key" hint="Só para usar sem login. Logado, a sua conta já tem o próprio link.">
+        <Input id="ext-key" type="password" autoComplete="off" value={ownerKey} onChange={(event) => setOwnerKey(event.target.value)} />
+      </Field>
+    </>
+  );
+
   return (
     <div className="rounded-2xl bg-slate-50 p-3">
       <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
         <Inbox className="size-3.5" /> Lançamentos externos
       </p>
       <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-        Outra pessoa lança contas de fornecedores e da equipe por um link; elas chegam aqui sozinhas (a cada minuto com o app
-        aberto) como "a pagar", e o link mostra o que você já pagou. Quem tem o link vê os lançamentos feitos por ele (valores e status) — nada além disso.
+        Cada conta tem o seu link: quem você escolher lança contas de fornecedores e da equipe por ele, elas chegam aqui sozinhas
+        como "a pagar", e o link mostra o que você já pagou. Quem tem o link vê só os lançamentos feitos por ele (valores e status).
       </p>
       <form
         className="mt-2 space-y-2"
@@ -232,12 +255,14 @@ function ExternalSection() {
           setTimeout(() => setMessage(""), 2500);
         }}
       >
-        <Field label="Endereço do servidor" htmlFor="ext-url">
-          <Input id="ext-url" inputMode="url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://clezio-ia….workers.dev" />
-        </Field>
-        <Field label="Chave do dono" htmlFor="ext-key" hint="Opcional: logado com a sua conta, os lançamentos já chegam em qualquer aparelho. Use a chave só sem login.">
-          <Input id="ext-key" type="password" autoComplete="off" value={ownerKey} onChange={(event) => setOwnerKey(event.target.value)} />
-        </Field>
+        {user ? (
+          <details className="text-[11px] text-slate-500">
+            <summary className="cursor-pointer font-semibold">Avançado</summary>
+            <div className="mt-2 space-y-2">{fields}</div>
+          </details>
+        ) : (
+          fields
+        )}
         {dirty ? (
           <Button type="submit" size="sm" className="w-full">
             Salvar
@@ -255,6 +280,25 @@ function ExternalSection() {
               <Copy className="size-3.5" /> Link do funcionário
             </Button>
           </div>
+          {user ? (
+            <div className="mt-2 flex items-center justify-end gap-2">
+              {confirmRotate ? (
+                <>
+                  <span className="text-[11px] text-slate-500">O link antigo para de funcionar.</span>
+                  <Button size="sm" variant="ghost" onClick={() => setConfirmRotate(false)}>
+                    Cancelar
+                  </Button>
+                  <Button size="sm" variant="danger" onClick={rotate}>
+                    Trocar
+                  </Button>
+                </>
+              ) : (
+                <button type="button" className="text-[11px] font-semibold text-slate-400 hover:text-primary" onClick={() => setConfirmRotate(true)}>
+                  Trocar link (se vazou)
+                </button>
+              )}
+            </div>
+          ) : null}
           <p className="mt-2 text-[11px] text-slate-500">
             {status.error
               ? status.error

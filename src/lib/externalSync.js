@@ -79,6 +79,7 @@ export function createExternalClient({ url, ownerKey, getToken }, fetchImpl = (.
     publishPayees: (payees) => call("/api/payees", { method: "PUT", body: { payees } }),
     sendStatus: (updates) => call("/api/status", { method: "POST", body: { updates } }),
     getLink: async () => (await call("/api/link")).url,
+    rotateLink: async () => (await call("/api/link/rotate", { method: "POST" })).url,
     getPhoto: async (id) => (await call(`/api/photo/${encodeURIComponent(id)}`)).photo,
   };
 }
