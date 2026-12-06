@@ -17,6 +17,7 @@
 import { verifyIdToken } from "./firebaseAuth.js";
 import { handleInbox } from "./inbox.js";
 import { handlePush, runDuePush } from "./push.js";
+import { handleReceipts } from "./receipts.js";
 import { createD1PushStore } from "./pushStore.js";
 import { createD1Store } from "./store.js";
 
@@ -254,6 +255,21 @@ export default {
 
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
+    if (path === "/api/receipts" || path.startsWith("/api/receipts/")) {
+      try {
+        const store = env.__TEST_PUSH_STORE__ ?? createD1PushStore(env.DB);
+        return await handleReceipts(request, env, store, {
+          siteOrigin: (o) => (o ? originAllowed(o, env) : null),
+          verify: (token) =>
+            env.FIREBASE_PROJECT_ID && token.split(".").length === 3
+              ? verifyIdToken(token, env.FIREBASE_PROJECT_ID, env.__TEST_KEYS__ ? { getKeys: async () => env.__TEST_KEYS__ } : {})
+              : Promise.resolve(null),
+        });
+      } catch (error) {
+        console.log(`clezio-receipts: erro em ${path}: ${String(error?.message ?? error).slice(0, 120)}`);
+        return json({ error: "server_error" }, 500, originAllowed(request.headers.get("Origin") || "", env));
+      }
+    }
     if (path.startsWith("/api/push/")) {
       try {
         const store = env.__TEST_PUSH_STORE__ ?? createD1PushStore(env.DB);

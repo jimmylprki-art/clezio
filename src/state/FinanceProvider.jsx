@@ -301,13 +301,13 @@ export function FinanceProvider({ children }) {
    * Baixa (parcial ou total). O alarme não é desligado aqui: ele depende do
    * saldo, e `billStatus`/`alertsFor` recalculam a partir de `paidAmount`.
    */
-  const payBill = useCallback((id, amount) => {
+  const payBill = useCallback((id, amount, extra = {}) => {
     const value = Math.abs(toNumber(amount));
     if (!value) return;
 
     setState((prev) => ({
       ...prev,
-      bills: prev.bills.map((bill) => (bill.id === id ? applyPayment(bill, value, new Date()) : bill)),
+      bills: prev.bills.map((bill) => (bill.id === id ? applyPayment(bill, value, new Date(), extra) : bill)),
     }));
   }, []);
 

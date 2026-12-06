@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   BellRing,
@@ -7,7 +7,10 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  FileImage,
+  Loader2,
   Plus,
+  Receipt,
   RotateCcw,
   Trash2,
   Wallet,
@@ -20,10 +23,12 @@ import {
   billStatus,
   isBillSettled,
   manifesto,
+  paymentHistory,
 } from "../lib/finance.js";
 import { brl, dayLabel, dueLabel, daysUntil, monthLabel, parseMoney, round2, todayISO } from "../lib/format.js";
 import { isTeamBill } from "../lib/team.js";
 import { DUE_CARD, DUE_TEXT, barcodeLooksValid, cleanBarcode, dueTone, formatBarcode } from "../lib/due.js";
+import { compressImage, getReceipt, uploadReceipt } from "../lib/receipts.js";
 import { useFinance } from "../state/financeContext.js";
 import {
   Badge,
@@ -143,6 +148,53 @@ export default function Bills({ openNew = false }) {
 
       <PaymentModal key={payTarget?.id ?? "none"} bill={payTarget} onClose={() => setPayTarget(null)} />
       <NewBillModal open={creating} onClose={() => setCreating(false)} />
+    </div>
+  );
+}
+
+/** Abre a foto de um comprovante guardado no servidor. */
+export function ReceiptViewer({ receiptId, onClose }) {
+  const [photo, setPhoto] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!receiptId) return undefined;
+    let alive = true;
+    getReceipt(receiptId)
+      .then((value) => alive && setPhoto(value))
+      .catch((err) => alive && setError(err?.message || "Não consegui abrir o comprovante."));
+    return () => {
+      alive = false;
+    };
+  }, [receiptId]);
+  return (
+    <Modal open={Boolean(receiptId)} title="Comprovante" onClose={onClose}>
+      {photo ? (
+        <img src={photo} alt="Comprovante de pagamento" className="w-full rounded-2xl ring-1 ring-primary/10" />
+      ) : (
+        <p className="text-sm text-slate-500">{error || "Carregando…"}</p>
+      )}
+    </Modal>
+  );
+}
+
+/** Lista "comprovante" das baixas que têm foto. */
+export function ReceiptChips({ bill }) {
+  const [open, setOpen] = useState(null);
+  const withReceipt = paymentHistory(bill).filter((payment) => payment.receiptId);
+  if (!withReceipt.length) return null;
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      {withReceipt.map((payment) => (
+        <button
+          key={payment.receiptId}
+          type="button"
+          onClick={() => setOpen(payment.receiptId)}
+          className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
+        >
+          <Receipt className="size-3" /> Comprovante {payment.date ? payment.date.slice(8, 10) + "/" + payment.date.slice(5, 7) : ""} · {brl(payment.amount)}
+        </button>
+      ))}
+      <ReceiptViewer key={open ?? "none"} receiptId={open} onClose={() => setOpen(null)} />
     </div>
   );
 }
@@ -281,6 +333,8 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
 
       {bill.notes ? <p className="mt-2 rounded-xl bg-slate-50 px-2 py-1 text-[11px] text-slate-500">{bill.notes}</p> : null}
 
+      <ReceiptChips bill={bill} />
+
       {!isBillSettled(bill) || bill.barcode ? (
         <BarcodeBox key={bill.barcode} bill={bill} onSave={(barcode) => actions.updateBill(bill.id, { barcode })} />
       ) : null}
@@ -304,21 +358,54 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
   );
 }
 
+/**
+ * Baixa com comprovante obrigatório (foto ou print do pagamento).
+ * A foto vai para o servidor; a baixa guarda só o id do comprovante.
+ */
 export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
   const { actions } = useFinance();
   const [value, setValue] = useState(() => (bill ? String(billRemaining(bill)).replace(".", ",") : ""));
+  const [photo, setPhoto] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const fileRef = useRef(null);
 
   if (!bill) return null;
 
   const remaining = billRemaining(bill);
   const parsed = round2(parseMoney(value) ?? 0);
   const willSettle = parsed >= remaining - 0.005;
+  const ready = parsed > 0 && Boolean(photo) && !busy;
 
-  const submit = (event) => {
-    event.preventDefault();
+  const pick = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setError("");
+    try {
+      setPhoto(await compressImage(file));
+    } catch (err) {
+      setError(err?.message || "Não consegui abrir a imagem.");
+    }
+  };
+
+  const submit = async (event) => {
+    event?.preventDefault?.();
     if (parsed <= 0) return;
-    actions.payBill(bill.id, parsed);
-    onClose();
+    if (!photo) {
+      setError("Anexe o comprovante de pagamento para dar baixa.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const receiptId = await uploadReceipt(photo);
+      actions.payBill(bill.id, parsed, { receiptId });
+      onClose();
+    } catch (err) {
+      setError(err?.message || "Não consegui enviar o comprovante.");
+      setBusy(false);
+    }
   };
 
   return (
@@ -332,8 +419,9 @@ export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button onClick={submit} disabled={parsed <= 0}>
-            <CheckCircle2 className="size-4" /> Baixar {parsed > 0 ? brl(parsed) : ""}
+          <Button onClick={submit} disabled={!ready}>
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
+            {busy ? "Enviando…" : `Baixar ${parsed > 0 ? brl(parsed) : ""}`}
           </Button>
         </>
       }
@@ -370,6 +458,27 @@ export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
             {willSettle ? "Quitação total: o alarme é desligado." : "Parcial: o alarme segue ativo."}
           </p>
         </div>
+
+        <div className={`rounded-2xl p-3 ${photo ? "bg-emerald-50 ring-1 ring-emerald-200" : "bg-amber-50 ring-1 ring-amber-200"}`}>
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
+            <Receipt className="size-3.5" /> Comprovante de pagamento <span className="text-red-600">*</span>
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-500">Obrigatório: foto ou print do comprovante do banco.</p>
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pick} />
+          {photo ? (
+            <div className="mt-2 flex items-center gap-3">
+              <img src={photo} alt="Comprovante" className="size-16 rounded-xl object-cover ring-1 ring-emerald-200" />
+              <Button size="sm" variant="ghost" onClick={() => fileRef.current?.click()}>
+                Trocar
+              </Button>
+            </div>
+          ) : (
+            <Button size="sm" variant="secondary" className="mt-2" onClick={() => fileRef.current?.click()}>
+              <FileImage className="size-4" /> Anexar comprovante
+            </Button>
+          )}
+        </div>
+        {error ? <p className="text-xs font-semibold text-red-600">{error}</p> : null}
 
         <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
       </form>

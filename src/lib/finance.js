@@ -96,7 +96,7 @@ const pad2 = (n) => String(n).padStart(2, "0");
  * Baixa (parcial ou total) com registro no histórico `payments`. Nunca paga
  * além do saldo: o que excede é ignorado, e o histórico guarda o valor real.
  */
-export function applyPayment(bill, amount, date = new Date()) {
+export function applyPayment(bill, amount, date = new Date(), extra = {}) {
   const value = Math.min(Math.abs(toNumber(amount)), billRemaining(bill));
   if (!(value > 0)) return bill;
   const stamp = `${toISODay(date)}T${pad2(date.getHours())}:${pad2(date.getMinutes())}:00`;
@@ -111,7 +111,7 @@ export function applyPayment(bill, amount, date = new Date()) {
         : billPaid(bill) > 0
           ? [{ date: null, amount: round2(billPaid(bill)) }]
           : []),
-      { date: stamp, amount: round2(value) },
+      { date: stamp, amount: round2(value), ...(extra.receiptId ? { receiptId: String(extra.receiptId) } : {}) },
     ],
   };
 }
