@@ -235,7 +235,7 @@ function ExternalSection() {
         <Field label="Endereço do servidor" htmlFor="ext-url">
           <Input id="ext-url" inputMode="url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://clezio-ia….workers.dev" />
         </Field>
-        <Field label="Chave do dono" htmlFor="ext-key" hint="A mesma do OWNER_KEY do servidor. Fica só neste aparelho.">
+        <Field label="Chave do dono" htmlFor="ext-key" hint="Opcional: logado com a sua conta, os lançamentos já chegam em qualquer aparelho. Use a chave só sem login.">
           <Input id="ext-key" type="password" autoComplete="off" value={ownerKey} onChange={(event) => setOwnerKey(event.target.value)} />
         </Field>
         {dirty ? (

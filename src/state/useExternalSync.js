@@ -38,10 +38,24 @@ function workerOrigin() {
  * publicado ou enviado — senão lançamentos seriam importados num estado
  * provisório e perdidos, e a lista de quem recebe seria apagada no Worker.
  */
-export function useExternalSync(state, setState, ready = true) {
+export function useExternalSync(state, setState, ready = true, getToken = null) {
   const [config, setConfig] = useState(() => readExternalConfig(workerOrigin()));
-  const [status, setStatus] = useState({ lastSync: null, imported: 0, error: null, pending: pendingStatusCount(), syncing: false });
-  const client = useMemo(() => createExternalClient(config), [config]);
+  const [status, setStatus] = useState({
+    lastSync: null,
+    imported: 0,
+    error: null,
+    pending: pendingStatusCount(),
+    syncing: false,
+    notOwner: false,
+  });
+  // Sem chave colada, vale o login: a conta dona recebe em qualquer aparelho.
+  const client = useMemo(
+    () => createExternalClient({ ...config, getToken: config.ownerKey ? null : getToken }),
+    [config, getToken],
+  );
+  const usesLogin = !config.ownerKey;
+  // Conta que não é dona do link: para de perguntar ao servidor sozinho.
+  const notOwnerRef = useRef(false);
   const busy = useRef(false);
   const stateRef = useRef(state);
   useEffect(() => {
@@ -54,8 +68,9 @@ export function useExternalSync(state, setState, ready = true) {
   }, [ready]);
   const publishedRef = useRef(null);
 
-  const syncNow = useCallback(async () => {
+  const syncNow = useCallback(async ({ auto = false } = {}) => {
     if (!client.configured || busy.current || !readyRef.current) return;
+    if (auto && notOwnerRef.current) return;
     busy.current = true;
     setStatus((prev) => ({ ...prev, syncing: true }));
     try {
@@ -71,35 +86,44 @@ export function useExternalSync(state, setState, ready = true) {
         publishedRef.current = null;
       }
       await flushStatusQueue(client);
+      notOwnerRef.current = false;
       setStatus({
         lastSync: new Date().toISOString(),
         imported: importedIds.length,
         error: null,
         pending: pendingStatusCount(),
         syncing: false,
+        notOwner: false,
       });
     } catch (error) {
+      notOwnerRef.current = error?.status === 401 && usesLogin;
       setStatus((prev) => ({
         ...prev,
-        error: error?.status === 401 ? "Chave do dono incorreta." : "Sem conexão com o servidor de lançamentos.",
+        error:
+          error?.status === 401
+            ? usesLogin
+              ? "Esta conta não recebe os lançamentos do link."
+              : "Chave do dono incorreta."
+            : "Sem conexão com o servidor de lançamentos.",
+        notOwner: error?.status === 401 && usesLogin,
         pending: pendingStatusCount(),
         syncing: false,
       }));
     } finally {
       busy.current = false;
     }
-  }, [client, setState]);
+  }, [client, setState, usesLogin]);
 
   /* Ao abrir, ao trocar a configuração, a cada minuto com o app na tela e
    * sempre que o app volta para a frente (troca de aplicativo no celular). */
   useEffect(() => {
     if (!client.configured || !ready) return undefined;
-    const first = setTimeout(syncNow, 1500);
+    const first = setTimeout(() => syncNow(), 1500);
     const interval = setInterval(() => {
-      if (isVisible()) syncNow();
+      if (isVisible()) syncNow({ auto: true });
     }, SYNC_EVERY_MS);
     const onReturn = () => {
-      if (isVisible()) syncNow();
+      if (isVisible()) syncNow({ auto: true });
     };
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("focus", onReturn);

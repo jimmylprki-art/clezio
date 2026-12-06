@@ -31,7 +31,7 @@ import {
   saveRemote,
   watchRemote,
 } from "../lib/persistence.js";
-import { signInWithEmail, signOutUser, signUpWithEmail, watchAuth } from "../lib/auth.js";
+import { idToken, signInWithEmail, signOutUser, signUpWithEmail, watchAuth } from "../lib/auth.js";
 import { FinanceContext } from "./financeContext.js";
 import { useExternalSync } from "./useExternalSync.js";
 import { billStatusUpdate } from "../lib/externalInbox.js";
@@ -242,7 +242,7 @@ export function FinanceProvider({ children }) {
 
   /* Lançamentos feitos por outra pessoa no formulário do Worker. */
   const externalReady = !hasFirebase || Boolean(user && remoteLoaded);
-  const external = useExternalSync(state, setState, externalReady);
+  const external = useExternalSync(state, setState, externalReady, hasFirebase ? idToken : null);
 
   /* --------------------------------------------------------------- ações */
 
