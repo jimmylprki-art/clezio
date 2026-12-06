@@ -25,6 +25,7 @@ import {
   Input,
   Money,
   ProgressBar,
+  Hero,
   SectionHeading,
 } from "./ui/primitives.jsx";
 
@@ -46,44 +47,31 @@ export default function Dashboard({ onAsk, onNavigate }) {
   const fileInputRef = useRef(null);
 
   return (
-    <div className="space-y-5">
-      <Card className="relative overflow-hidden border-0 bg-gradient-to-br from-primary-dark via-primary to-primary-bright text-white ring-0">
-        <div className="pointer-events-none absolute -top-14 -right-10 size-44 rounded-full bg-white/10" aria-hidden />
-        <div className="pointer-events-none absolute -bottom-16 -left-12 size-40 rounded-full bg-white/5" aria-hidden />
-
-        <p className="text-[11px] font-semibold tracking-[0.18em] text-white/70 uppercase">
-          Falta pagar em {monthLabel(snapshot.monthKey)}
-        </p>
-        <Money value={snapshot.billsRemaining} className="mt-1 block text-4xl font-extrabold" />
-        <p className="mt-1 text-xs text-white/70">
-          {snapshot.openCount === 0
+    <div className="space-y-4">
+      <Hero
+        eyebrow={`Falta pagar em ${monthLabel(snapshot.monthKey)}`}
+        value={snapshot.billsRemaining}
+        caption={
+          (snapshot.openCount === 0
             ? "Nenhum boleto em aberto neste mês."
-            : `${snapshot.openCount} boleto(s) em aberto${snapshot.overdueCount ? ` · ${snapshot.overdueCount} em atraso` : ""}`}
-          {snapshot.carriedOver.length
-            ? ` · inclui ${brl(snapshot.carriedOverRemaining)} vencidos de meses anteriores`
-            : ""}
-        </p>
-
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-white/10 p-3">
-            <p className="text-[10px] font-semibold tracking-wide text-white/60 uppercase">Já pago</p>
-            <Money value={snapshot.paidInMonth} className="text-lg font-bold" />
-          </div>
-          <div className="rounded-2xl bg-white/10 p-3">
-            <p className="text-[10px] font-semibold tracking-wide text-white/60 uppercase">Compras no mês</p>
-            <Money value={snapshot.expensesTotal} className="text-lg font-bold" />
-          </div>
-        </div>
-      </Card>
+            : `${snapshot.openCount} boleto(s) em aberto${snapshot.overdueCount ? ` · ${snapshot.overdueCount} em atraso` : ""}`) +
+          (snapshot.carriedOver.length ? ` · inclui ${brl(snapshot.carriedOverRemaining)} de meses anteriores` : "")
+        }
+        stats={[
+          { label: "Já pago", value: snapshot.paidInMonth },
+          { label: "Compras no mês", value: snapshot.expensesTotal },
+        ]}
+      />
 
       <AlertStrip onOpenBills={() => onNavigate("bills")} />
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
         <QuickAction icon={Plus} label="Novo boleto" onClick={() => onNavigate("bills", { openNew: true })} />
         <QuickAction icon={Mic} label="Falar gasto" onClick={() => onNavigate("assistant")} />
         <QuickAction icon={Camera} label="Foto do boleto" onClick={() => onNavigate("assistant", { openCamera: true })} />
       </div>
 
+      <div className="grid gap-4 lg:grid-cols-2">
       <Thermometer buckets={buckets} income={settings.income} onIncome={(value) => actions.setSettings({ income: value })} />
 
       <Card>
@@ -101,6 +89,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
           <p className="mt-3 text-xs text-slate-400">Digite um valor para avaliar.</p>
         )}
       </Card>
+      </div>
 
       <section>
         <SectionHeading
@@ -116,9 +105,9 @@ export default function Dashboard({ onAsk, onNavigate }) {
         {cards.length === 0 ? (
           <EmptyState icon={CreditCard} title="Nenhum cartão cadastrado" description="Cadastre um cartão para o otimizador sugerir onde passar cada compra." />
         ) : (
-          <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-1">
+          <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
             {cards.map((card) => (
-              <article key={card.id} className="w-60 shrink-0 snap-start rounded-3xl bg-white p-4 ring-1 ring-primary/5">
+              <article key={card.id} className="w-[78%] shrink-0 snap-center rounded-3xl bg-white p-4 ring-1 ring-primary/5 sm:w-auto">
                 <div className="flex items-center justify-between">
                   <p className="truncate text-sm font-bold text-primary-dark">{card.name}</p>
                   <Badge tone={cardUtilization(card) > 0.8 ? "danger" : cardUtilization(card) > 0.5 ? "warn" : "success"}>
@@ -128,7 +117,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
                 <p className="mt-0.5 text-[11px] text-slate-500">
                   {card.bank} · fecha dia {card.closingDay}
                 </p>
-                <p className="mt-3 text-[10px] font-semibold tracking-wide text-slate-400 uppercase">Disponível</p>
+                <p className="mt-3 text-[11px] text-slate-400">Disponível</p>
                 <Money value={cardAvailable(card)} className="text-lg font-extrabold text-primary" />
                 <ProgressBar
                   value={cardUtilization(card)}
@@ -230,6 +219,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
         ) : null}
       </Card>
 
+      <div className="grid gap-4 lg:grid-cols-2">
       <section>
         <SectionHeading
           icon={Receipt}
@@ -295,6 +285,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
           </ul>
         )}
       </section>
+      </div>
 
       <section>
         <SectionHeading icon={Sparkles} title="Pergunte ao Secretário" hint="Respostas sobre os seus próprios números." />
@@ -304,9 +295,9 @@ export default function Dashboard({ onAsk, onNavigate }) {
               key={prompt.id}
               type="button"
               onClick={() => onAsk(prompt)}
-              className="group rounded-3xl bg-white p-4 text-left ring-1 ring-primary/5 transition hover:-translate-y-0.5 hover:ring-primary/20"
+              className="group rounded-3xl bg-white p-4 text-left ring-1 ring-primary/5 transition hover:ring-primary/20"
             >
-              <span className="text-[10px] font-bold tracking-wide text-accent-sky uppercase">{prompt.badge}</span>
+              <span className="text-[11px] font-semibold text-accent-sky">{prompt.badge}</span>
               <p className="mt-1 text-sm font-semibold text-primary-dark group-hover:text-primary">{prompt.title}</p>
             </button>
           ))}
@@ -321,7 +312,7 @@ function QuickAction({ icon: Icon, label, onClick }) {
     <button
       type="button"
       onClick={onClick}
-      className="flex flex-col items-center gap-2 rounded-3xl bg-white px-2 py-3 text-[11px] font-semibold text-primary-dark ring-1 ring-primary/5 transition hover:-translate-y-0.5 hover:ring-primary/20"
+      className="flex flex-col items-center justify-center gap-2 rounded-3xl bg-white px-2 py-4 text-xs font-semibold text-primary-dark ring-1 ring-primary/5 transition hover:ring-primary/20"
     >
       <span className="grid size-9 place-items-center rounded-2xl bg-primary/5 text-primary">
         <Icon className="size-4" aria-hidden />

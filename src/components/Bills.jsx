@@ -24,14 +24,15 @@ import { useFinance } from "../state/financeContext.js";
 import {
   Badge,
   Button,
-  Card,
   EmptyState,
   Field,
+  Hero,
   IconButton,
   Input,
   Modal,
   Money,
   ProgressBar,
+  Segmented,
   Select,
   Textarea,
 } from "./ui/primitives.jsx";
@@ -74,49 +75,36 @@ export default function Bills({ openNew = false }) {
 
   return (
     <div className="space-y-4">
-      <Card className="bg-gradient-to-br from-primary-dark to-primary text-white ring-0">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-semibold tracking-[0.18em] text-white/60 uppercase">
-              {monthLabel(activeMonth)}
-            </p>
-            <Money value={snapshot.billsRemaining} className="mt-1 block text-3xl font-extrabold" />
-            <p className="text-xs text-white/70">saldo em aberto nos boletos do mês</p>
-          </div>
+      <Hero
+        eyebrow={`Em aberto em ${monthLabel(activeMonth)}`}
+        value={snapshot.billsRemaining}
+        caption="saldo dos boletos do mês"
+        action={
           <Button variant="secondary" size="sm" onClick={() => setCreating(true)}>
             <Plus className="size-4" /> Boleto
           </Button>
-        </div>
-
-        <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-          <Mini label="Total" value={snapshot.billsTotal} />
-          <Mini label="Pago" value={snapshot.billsPaid} />
-          <Mini label="Em aberto" value={snapshot.billsRemaining} />
-        </div>
+        }
+        stats={[
+          { label: "Total", value: snapshot.billsTotal },
+          { label: "Pago", value: snapshot.billsPaid },
+          { label: "Em aberto", value: snapshot.billsRemaining },
+        ]}
+      >
         {snapshot.overdueCount > 0 ? (
           <p className="mt-3 flex items-center gap-1.5 rounded-2xl bg-red-500/20 px-3 py-2 text-[11px] font-semibold text-white">
-            <AlertTriangle className="size-3.5" /> {snapshot.overdueCount} boleto(s) vencido(s) — o alarme continua tocando até a quitação.
+            <AlertTriangle className="size-3.5 shrink-0" /> {snapshot.overdueCount} boleto(s) vencido(s) — o alarme continua até a quitação.
           </p>
         ) : null}
-      </Card>
+      </Hero>
 
-      <div className="flex flex-wrap gap-1 rounded-2xl bg-white p-1 ring-1 ring-primary/5">
-        {FILTERS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            onClick={() => setFilter(option.id)}
-            className={`shrink-0 rounded-xl px-3 py-2 text-xs font-semibold transition ${
-              filter === option.id ? "bg-primary text-white" : "text-slate-500 hover:text-primary"
-            }`}
-          >
-            {option.label}
-            <span className="ml-1 text-[10px] opacity-70">
-              {pool(option.id).filter((bill) => matchesFilter(bill, option.id)).length}
-            </span>
-          </button>
-        ))}
-      </div>
+      <Segmented
+        value={filter}
+        onChange={setFilter}
+        options={FILTERS.map((option) => ({
+          ...option,
+          count: pool(option.id).filter((bill) => matchesFilter(bill, option.id)).length,
+        }))}
+      />
 
       {teamCount > 0 && filter !== "team" ? (
         <label className="flex items-center gap-2 px-1 text-xs font-semibold text-slate-500">
@@ -137,7 +125,7 @@ export default function Bills({ openNew = false }) {
           }
         />
       ) : (
-        <ul className="space-y-2">
+        <ul className="grid gap-2 lg:grid-cols-2">
           {bills.map((bill) => (
             <BillRow
               key={bill.id}
@@ -152,15 +140,6 @@ export default function Bills({ openNew = false }) {
 
       <PaymentModal key={payTarget?.id ?? "none"} bill={payTarget} onClose={() => setPayTarget(null)} />
       <NewBillModal open={creating} onClose={() => setCreating(false)} />
-    </div>
-  );
-}
-
-function Mini({ label, value }) {
-  return (
-    <div className="rounded-2xl bg-white/10 px-2 py-2">
-      <p className="text-[10px] font-semibold text-white/60 uppercase">{label}</p>
-      <Money value={value} className="text-sm font-bold" />
     </div>
   );
 }

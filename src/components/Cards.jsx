@@ -23,6 +23,7 @@ import {
   Card,
   EmptyState,
   Field,
+  Hero,
   IconButton,
   Input,
   Modal,
@@ -42,22 +43,17 @@ export default function Cards() {
 
   return (
     <div className="space-y-4">
-      <Card className="bg-gradient-to-br from-primary-dark to-primary text-white ring-0">
-        <p className="text-[11px] font-semibold tracking-[0.18em] text-white/60 uppercase">Limite total</p>
-        <Money value={totals.limit} className="mt-1 block text-3xl font-extrabold" />
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <div className="rounded-2xl bg-white/10 p-3">
-            <p className="text-[10px] font-semibold text-white/60 uppercase">Em uso</p>
-            <Money value={totals.used} className="text-sm font-bold" />
-          </div>
-          <div className="rounded-2xl bg-white/10 p-3">
-            <p className="text-[10px] font-semibold text-white/60 uppercase">Disponível</p>
-            <Money value={totals.available} className="text-sm font-bold" />
-          </div>
-        </div>
+      <Hero
+        eyebrow="Limite total dos cartões"
+        value={totals.limit}
+        caption={`${pct(totals.utilization)} do limite comprometido`}
+        stats={[
+          { label: "Em uso", value: totals.used },
+          { label: "Disponível", value: totals.available },
+        ]}
+      >
         <ProgressBar value={totals.utilization} color="#0ea5e9" className="mt-3 bg-white/20" label="Uso do limite total" />
-        <p className="mt-1 text-[11px] text-white/70">{pct(totals.utilization)} do limite total comprometido</p>
-      </Card>
+      </Hero>
 
       <Card>
         <SectionHeading icon={Calculator} title="Onde passar?" hint="Otimizador: limite livre, uso e data de fechamento." />
@@ -67,7 +63,7 @@ export default function Cards() {
 
         {recommendation.best ? (
           <div className="mt-3 rounded-2xl bg-emerald-50 p-3 ring-1 ring-emerald-100">
-            <p className="flex items-center gap-1.5 text-[10px] font-bold tracking-wide text-emerald-700 uppercase">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
               <Sparkles className="size-3" /> Melhor cartão
             </p>
             <p className="mt-1 text-base font-extrabold text-emerald-900">{recommendation.best.name}</p>
@@ -141,11 +137,11 @@ export default function Cards() {
 
                 <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
                   <div>
-                    <p className="text-[10px] font-semibold text-slate-400 uppercase">Disponível</p>
+                    <p className="text-[11px] text-slate-400">Disponível</p>
                     <Money value={cardAvailable(card)} className="font-bold text-primary" />
                   </div>
                   <div>
-                    <p className="text-[10px] font-semibold text-slate-400 uppercase">Usado</p>
+                    <p className="text-[11px] text-slate-400">Usado</p>
                     <Money value={card.used} className="font-semibold text-slate-600" />
                   </div>
                 </div>

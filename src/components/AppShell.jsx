@@ -12,7 +12,7 @@ function MonthSwitcher() {
   const isCurrent = activeMonth === currentMonthKey();
 
   return (
-    <div className="flex items-center gap-1 rounded-2xl bg-white/70 p-1 ring-1 ring-primary/10">
+    <div className="mx-auto flex w-full max-w-xs items-center justify-between rounded-2xl bg-white p-1 ring-1 ring-primary/10">
       <IconButton
         label="Mês anterior"
         className="size-8"
@@ -24,7 +24,7 @@ function MonthSwitcher() {
         type="button"
         onClick={() => actions.setActiveMonth(currentMonthKey())}
         className={cx(
-          "min-w-32 px-1 text-center text-xs font-semibold first-letter:uppercase",
+          "flex-1 px-1 text-center text-sm font-semibold first-letter:uppercase",
           isCurrent ? "text-primary" : "text-slate-500 hover:text-primary",
         )}
         title={isCurrent ? "Mês atual" : "Voltar para o mês atual"}
@@ -107,21 +107,17 @@ export default function AppShell({ tab, onTabChange, children }) {
             </div>
           </div>
 
-          {showMonth ? (
-            <div className="flex items-center justify-between gap-2">
-              <MonthSwitcher />
-              <p className="hidden text-[11px] text-slate-400 sm:block">
-                {TABS.find((item) => item.id === tab)?.label}
-              </p>
-            </div>
-          ) : null}
+          {showMonth ? <MonthSwitcher /> : null}
         </div>
       </header>
 
       <main className="mx-auto w-full max-w-5xl px-4 pt-4 pb-28">{children}</main>
 
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-primary/5 bg-white/95 pt-2 backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-5xl items-stretch justify-around px-2">
+        <div
+          className="mx-auto grid w-full max-w-xl px-2"
+          style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}
+        >
           {TABS.map(({ id, shortLabel, icon: Icon }) => {
             const active = id === tab;
             return (
@@ -131,7 +127,7 @@ export default function AppShell({ tab, onTabChange, children }) {
                 onClick={() => onTabChange(id)}
                 aria-current={active ? "page" : undefined}
                 className={cx(
-                  "flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl px-1 py-1.5 text-[10px] font-semibold transition sm:min-w-16 sm:flex-none sm:px-2",
+                  "flex min-w-0 flex-col items-center gap-1 rounded-2xl px-0.5 py-1.5 text-[10px] font-semibold transition",
                   active ? "text-primary" : "text-slate-400 hover:text-primary/70",
                 )}
               >
@@ -143,7 +139,7 @@ export default function AppShell({ tab, onTabChange, children }) {
                 >
                   <Icon className="size-[18px]" aria-hidden />
                 </span>
-                {shortLabel}
+                <span className="w-full truncate text-center">{shortLabel}</span>
               </button>
             );
           })}
