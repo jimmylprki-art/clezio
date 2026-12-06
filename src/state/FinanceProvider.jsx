@@ -119,6 +119,7 @@ export function FinanceProvider({ children }) {
         setRemoteLoaded(true);
         const next = hydrate(remote);
         if (!next) {
+          setSync((current) => ({ ...current, status: "online", error: null }));
           // Conta nova na nuvem: leva o que já estava neste aparelho (e o
           // efeito de gravação sobe isso para a conta).
           const local = localSeedFor(user.uid, hydrate(loadLocal()), loadLocalOwner());

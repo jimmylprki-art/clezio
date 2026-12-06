@@ -15,7 +15,7 @@ export default [
     plugins: { react },
     languageOptions: {
       ecmaVersion: "latest",
-      globals: { ...globals.browser, ...globals.node },
+      globals: { ...globals.browser, ...globals.node, __APP_BUILD__: "readonly" },
       parserOptions: {
         ecmaFeatures: { jsx: true },
         sourceType: "module",

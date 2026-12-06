@@ -156,6 +156,9 @@ export default function Preferences({ open, onClose }) {
           </Button>
         )}
       </div>
+      <p className="text-center text-[10px] text-slate-400">
+        Versão {typeof __APP_BUILD__ === "undefined" ? "dev" : __APP_BUILD__}
+      </p>
     </Modal>
   );
 }

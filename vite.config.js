@@ -34,8 +34,12 @@ function contentSecurityPolicy(env) {
   };
 }
 
+// Versão visível em Preferências: ajuda a saber se o celular já pegou a atualização.
+const BUILD = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
+
 export default defineConfig(({ mode }) => ({
   base: "./",
+  define: { __APP_BUILD__: JSON.stringify(BUILD) },
   plugins: [react(), tailwindcss(), contentSecurityPolicy(loadEnv(mode, process.cwd(), ""))],
   server: {
     port: 5173,
