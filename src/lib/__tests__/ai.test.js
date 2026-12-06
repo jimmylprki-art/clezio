@@ -54,6 +54,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("providerLabel", () => {
+  it("sem chave nem proxy diz modo local", async () => {
+    const ai = await loadAi();
+    expect(ai.providerLabel()).toBe("Modo local · sem chave");
+  });
+
+  it("com chave direta mostra o primeiro provedor pronto", async () => {
+    const ai = await loadAi({ VITE_GROQ_API_KEY: "q" });
+    expect(ai.providerLabel()).toBe("Groq · pronto");
+  });
+});
+
 describe("askSecretary · fallback local", () => {
   it("responde com o modo local quando todos os provedores esgotam a cota", async () => {
     const ai = await loadAi({ VITE_GEMINI_API_KEY: "g", VITE_GROQ_API_KEY: "q" });
@@ -151,6 +163,14 @@ describe("askSecretary · proxy", () => {
       expect(init.headers.Authorization).toBeUndefined();
     },
   );
+
+  it("rótulo mostra IA online antes da 1ª pergunta e o provedor real depois", async () => {
+    const ai = await loadAi({ VITE_AI_PROXY_URL: PROXY });
+    expect(ai.providerLabel()).toBe("IA online · servidor");
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(200, { text: "oi", sources: [], provider: "groq" })));
+    await ask(ai);
+    expect(ai.providerLabel()).toBe("Groq · via servidor");
+  });
 
   it("cai no modo local quando o proxy falha", async () => {
     const ai = await loadAi({ VITE_AI_PROXY_URL: PROXY });

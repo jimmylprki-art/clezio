@@ -82,15 +82,19 @@ export default function Cards() {
         {recommendation.ranked.length > 1 ? (
           <ul className="mt-3 space-y-1.5">
             {recommendation.ranked.slice(0, 4).map((entry, index) => (
-              <li key={entry.card.id} className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-2.5 py-2 text-xs">
-                <span className="flex items-center gap-2">
-                  <span className="grid size-5 place-items-center rounded-full bg-white text-[10px] font-bold text-primary ring-1 ring-primary/10">
-                    {index + 1}
-                  </span>
-                  <span className="font-semibold text-primary-dark">{entry.card.name}</span>
+              <li key={entry.card.id} className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-2.5 py-2 text-xs">
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-white text-[10px] font-bold text-primary ring-1 ring-primary/10">
+                  {index + 1}
                 </span>
-                <span className="text-right text-[11px] text-slate-500">
-                  {Math.round(entry.utilizationAfter * 100)}% após · fecha em {entry.closing}d · vence em {entry.due}d
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-primary-dark">{entry.card.name}</span>
+                  <span className="block text-[11px] text-slate-500">
+                    fecha em {entry.closing}d · vence em {entry.due}d
+                  </span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className="block font-bold text-primary-dark tabular">{Math.round(entry.utilizationAfter * 100)}%</span>
+                  <span className="block text-[10px] text-slate-400">do limite</span>
                 </span>
               </li>
             ))}

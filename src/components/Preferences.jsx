@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { BellRing, Eye, EyeOff, RefreshCw, ShieldCheck, Volume2, Wallet } from "lucide-react";
+import { BellRing, Check, Eye, EyeOff, RefreshCw, ShieldCheck, Sparkles, Volume2, Wallet } from "lucide-react";
 import { backend } from "../lib/persistence.js";
+import { isAiEnabled, usesProxy } from "../lib/ai.js";
 import { brl, parseMoney } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
 import { Badge, Button, Field, Input, Modal } from "./ui/primitives.jsx";
@@ -9,24 +10,39 @@ export default function Preferences({ open, onClose }) {
   const { settings, actions, sync } = useFinance();
   const [income, setIncome] = useState(settings.income ? String(settings.income) : "");
   const [confirmReset, setConfirmReset] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   const saveIncome = (event) => {
     event.preventDefault();
     const value = parseMoney(income) ?? 0;
     actions.setSettings({ income: value });
+    setSaved(true);
   };
 
   return (
     <Modal open={open} title="Preferências" onClose={onClose}>
-      <form onSubmit={saveIncome} className="flex items-end gap-2">
-        <Field label="Renda mensal (R$)" hint="Usada no termômetro 50/30/20." className="flex-1">
-          <Input inputMode="decimal" value={income} placeholder="5200,00" onChange={(event) => setIncome(event.target.value)} />
+      <form onSubmit={saveIncome}>
+        <Field label="Renda mensal (R$)" htmlFor="pref-income">
+          <div className="flex gap-2">
+            <Input
+              id="pref-income"
+              inputMode="decimal"
+              value={income}
+              placeholder="5.200,00"
+              onChange={(event) => {
+                setIncome(event.target.value);
+                setSaved(false);
+              }}
+            />
+            <Button type="submit" size="md" className="shrink-0">
+              {saved ? <Check className="size-4" /> : null} {saved ? "Salvo" : "Salvar"}
+            </Button>
+          </div>
         </Field>
-        <Button type="submit" size="md">
-          Salvar
-        </Button>
+        <p className="mt-1 text-[11px] text-slate-400">
+          Usada no termômetro 50/30/20{settings.income > 0 ? ` · atual: ${brl(settings.income)}` : ""}.
+        </p>
       </form>
-      {settings.income > 0 ? <p className="-mt-2 text-[11px] text-slate-400">Renda atual: {brl(settings.income)}</p> : null}
 
       <div className="space-y-2 border-t border-slate-100 pt-3">
         <Toggle
@@ -51,8 +67,8 @@ export default function Preferences({ open, onClose }) {
         </p>
         <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
           {backend === "firestore"
-            ? `Sincronizado no Firestore em tempo real. Status: ${sync.status}${sync.error ? ` — ${sync.error}` : ""}.`
-            : "Somente neste navegador (localStorage). Configure VITE_FIREBASE_* no .env para sincronizar entre dispositivos."}
+            ? `Sincronizado na nuvem com a sua conta, em tempo real${sync.status === "online" ? "" : ` (${sync.status})`}.`
+            : "Só neste aparelho e navegador. Com a nuvem ligada, os dados aparecem em qualquer dispositivo em que você entrar."}
         </p>
         <p className="mt-2">
           <Badge tone={backend === "firestore" ? (sync.status === "online" ? "success" : "warn") : "neutral"}>
@@ -61,10 +77,26 @@ export default function Preferences({ open, onClose }) {
         </p>
       </div>
 
-      <div className="flex items-center gap-2">
-        <Volume2 className="size-4 text-slate-400" />
+      <div className="rounded-2xl bg-slate-50 p-3">
+        <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
+          <Sparkles className="size-3.5" /> Assistente de IA
+        </p>
+        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+          {isAiEnabled
+            ? usesProxy
+              ? "Online, por um servidor seguro: as chaves da IA não ficam no app. Se a IA não responder, o Clézio responde com os seus números."
+              : "Online com chave configurada neste app."
+            : "Modo local: o Clézio responde com os seus próprios números, sem internet."}
+        </p>
+        <p className="mt-2">
+          <Badge tone={isAiEnabled ? "success" : "neutral"}>{isAiEnabled ? "online" : "local"}</Badge>
+        </p>
+      </div>
+
+      <div className="flex items-start gap-2">
+        <Volume2 className="mt-0.5 size-4 shrink-0 text-slate-400" />
         <p className="flex-1 text-[11px] text-slate-500">
-          O alarme toca com o app aberto. Para tocar com a aba fechada é preciso um service worker com push (próxima fase).
+          Os alarmes tocam com o app aberto. No celular com o app instalado, chegam também como notificação.
         </p>
       </div>
 
@@ -73,7 +105,7 @@ export default function Preferences({ open, onClose }) {
           <RefreshCw className="size-3.5" /> Reiniciar dados
         </p>
         <p className="mt-1 text-[11px] text-slate-500">
-          Volta para os dados de exemplo do manifesto. Perde os lançamentos feitos neste dispositivo.
+          Volta para os dados de exemplo. Apaga os lançamentos, boletos e cadastros feitos neste aparelho.
         </p>
         {confirmReset ? (
           <div className="mt-2 flex gap-2">
