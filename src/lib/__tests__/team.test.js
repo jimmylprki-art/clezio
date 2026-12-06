@@ -11,6 +11,7 @@ import {
   teamTotals,
 } from "../team.js";
 import { applyRecurring, createInitialState, hydrate, normalizeBill } from "../../state/initialState.js";
+import { localAnswer } from "../localAdvisor.js";
 
 const bill = (overrides = {}) => ({
   id: "b1",
@@ -283,5 +284,34 @@ describe("mergePerson · reativação", () => {
     const paused = normalizePerson({ id: "p1", name: "Caio", recurring: true, frequency: "daily", agreedAmount: 100, active: false, startDate: "2026-10-01" });
     const merged = mergePerson(paused, { active: true }, now);
     expect(merged.startDate).toBe("2026-12-06");
+  });
+});
+
+describe("Secretário local · equipe", () => {
+  const snapshot = { monthKey: "2026-12", bills: [], expenses: [], billsRemaining: 0, expensesTotal: 0, billsPaid: 0, openBills: [], overdueCount: 0 };
+  const buckets = { income: 0, essentials: 0, wants: 0, debt: 0, savings: 0 };
+  const plain = (text) => String(text).replace(/ /g, " ");
+
+  it("responde quanto falta pagar e para quem", () => {
+    const ana = normalizePerson({ id: "p1", name: "Ana" });
+    const bills = [
+      bill({ id: "a1", dueDate: "2026-12-05", totalAmount: 1500 }),
+      bill({ id: "a2", dueDate: "2026-11-05", totalAmount: 1500, paidAmount: 1500 }),
+    ];
+    const answer = plain(localAnswer({ message: "quanto falta pagar pra equipe?", snapshot, buckets, state: { cards: [], people: [ana], bills } }));
+    expect(answer).toContain("R$ 1.500,00");
+    expect(answer).toContain("Ana");
+  });
+
+  it("sem ninguém cadastrado explica como começar", () => {
+    const answer = localAnswer({ message: "quanto devo aos funcionários?", snapshot, buckets, state: { cards: [], people: [], bills: [] } });
+    expect(answer).toContain("Equipe");
+    expect(answer).toMatch(/ningu[eé]m cadastrad/i);
+  });
+
+  it("equipe em dia diz que está em dia", () => {
+    const ana = normalizePerson({ id: "p1", name: "Ana" });
+    const answer = localAnswer({ message: "como está o pagamento dos freelas?", snapshot, buckets, state: { cards: [], people: [ana], bills: [] } });
+    expect(answer).toMatch(/em dia/i);
   });
 });
