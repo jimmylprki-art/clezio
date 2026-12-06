@@ -23,6 +23,7 @@ export const CATEGORY_COLORS = {
   "Cartão de Crédito": "#dc2626",
   "Despesas Extras": "#d97706",
   Equipe: "#0f766e",
+  Fornecedores: "#7c3aed",
 };
 
 export const colorForCategory = (name) => CATEGORY_COLORS[name] ?? "#64748b";
@@ -37,7 +38,7 @@ export const ALERT_LABELS = {
   0: "No vencimento",
 };
 
-export const ESSENTIAL_CATEGORIES = new Set(["Moradia", "Alimentação", "Transporte", "Saúde", "Equipe"]);
+export const ESSENTIAL_CATEGORIES = new Set(["Moradia", "Alimentação", "Transporte", "Saúde", "Equipe", "Fornecedores"]);
 export const WANT_CATEGORIES = new Set(["Lazer", "Despesas Extras"]);
 export const DEBT_CATEGORY = "Cartão de Crédito";
 
