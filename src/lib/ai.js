@@ -1,3 +1,5 @@
+import { idToken } from './auth.js'
+
 // src/lib/ai.js
 const DEFAULT_PROVIDERS = [
   {
@@ -204,11 +206,19 @@ async function tryVisionProvider(provider, base64, mimeType) {
   return parseLenientJSON(data.choices?.[0]?.message?.content || '')
 }
 
+// Com conta (Firebase), o servidor só atende quem manda o token da sessão.
+async function proxyHeaders() {
+  const headers = { 'Content-Type': 'application/json' }
+  const token = await idToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  return headers
+}
+
 // OCR via proxy serverless (action "extract"); o servidor devolve o JSON já parseado.
 async function tryProxyVision(base64, mimeType) {
   const res = await fetch(proxyUrl, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await proxyHeaders(),
     body: JSON.stringify({ action: 'extract', base64, mimeType }),
     signal: AbortSignal.timeout(35_000),
   })
@@ -297,7 +307,7 @@ async function tryProvider(provider, messages) {
 async function tryProxy(history, message, contextText) {
   const res = await fetch(proxyUrl, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await proxyHeaders(),
     body: JSON.stringify({
       action: 'chat',
       message,

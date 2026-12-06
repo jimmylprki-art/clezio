@@ -150,3 +150,20 @@ describe("worker · limite por IP", () => {
     expect(statuses[20]).toBe(429);
   });
 });
+
+describe("worker · login obrigatório na IA", () => {
+  it("com FIREBASE_PROJECT_ID, recusa sem token (mesmo com Origin certo)", async () => {
+    const fetchMock = mockFetch(() => chatOk("não deveria"));
+    const res = await worker.fetch(post({ action: "chat", message: "oi" }), env({ FIREBASE_PROJECT_ID: "proj", __TEST_KEYS__: [] }));
+    expect(res.status).toBe(401);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("preflight libera o cabeçalho Authorization", async () => {
+    const res = await worker.fetch(
+      new Request("https://clezio-ia.example.workers.dev/", { method: "OPTIONS", headers: { Origin: ORIGIN } }),
+      env(),
+    );
+    expect(res.headers.get("Access-Control-Allow-Headers")).toContain("Authorization");
+  });
+});

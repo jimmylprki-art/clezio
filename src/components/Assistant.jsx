@@ -349,7 +349,7 @@ function MessageBubble({ message }) {
         {message.sources?.length ? (
           <div className="mt-2 space-y-1 border-t border-primary/10 pt-2">
             <p className="text-[11px] font-semibold text-slate-400">Fontes</p>
-            {message.sources.slice(0, 3).map((source) => (
+            {message.sources.filter((source) => /^https?:\/\//i.test(String(source?.uri ?? ""))).slice(0, 3).map((source) => (
               <a
                 key={source.uri}
                 href={source.uri}

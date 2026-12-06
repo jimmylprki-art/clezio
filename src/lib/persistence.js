@@ -28,6 +28,7 @@ export const hasFirebase = Boolean(firebaseConfig.apiKey && firebaseConfig.proje
 export const backend = hasFirebase ? "firestore" : "local";
 
 const LOCAL_KEY = "clezio.state.v1";
+const LOCAL_OWNER_KEY = "clezio.state.owner";
 const USERS_COLLECTION = "users";
 const STATE_DOC = "state";
 const STATE_ID = "current";
@@ -60,12 +61,55 @@ export function loadLocal() {
   }
 }
 
-export function saveLocal(state) {
+/**
+ * Grava o cache do aparelho. Com a nuvem, `owner` é a conta dona dos dados:
+ * assim outra conta que entrar neste aparelho não herda o que não é dela.
+ */
+export function saveLocal(state, owner) {
   try {
     localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
+    if (owner) localStorage.setItem(LOCAL_OWNER_KEY, owner);
     return true;
   } catch {
     return false;
+  }
+}
+
+export function loadLocalOwner() {
+  try {
+    return localStorage.getItem(LOCAL_OWNER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Dados do aparelho que podem ir para uma conta nova na nuvem: só os que não
+ * têm dono (de antes da nuvem) ou que já são desta conta.
+ */
+export function localSeedFor(uid, local, owner) {
+  if (!local) return null;
+  return !owner || owner === uid ? local : null;
+}
+
+/** Ao sair da conta: apaga do aparelho tudo que é da conta (dados, conversa da IA, chave do link). */
+export const DEVICE_KEYS = [
+  LOCAL_KEY,
+  LOCAL_OWNER_KEY,
+  "clezio.state.backup.v1",
+  "ai.chat.cache",
+  "clezio.external.v1",
+  "clezio.external.queue.v1",
+];
+
+export function clearDeviceData(storage = typeof localStorage === "undefined" ? null : localStorage) {
+  if (!storage) return;
+  for (const key of DEVICE_KEYS) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      /* segue */
+    }
   }
 }
 

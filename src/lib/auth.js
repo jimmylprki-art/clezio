@@ -80,6 +80,17 @@ export async function signOutUser() {
   await auth.signOut(authInstance);
 }
 
+/** Token da sessão para o servidor da IA saber que é um usuário do Clézio. */
+export async function idToken() {
+  const user = authInstance?.currentUser;
+  if (!user) return null;
+  try {
+    return await user.getIdToken();
+  } catch {
+    return null;
+  }
+}
+
 export function currentUser() {
   return authInstance?.currentUser ?? null;
 }
