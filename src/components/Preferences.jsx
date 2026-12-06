@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { BellRing, Eye, EyeOff, RefreshCw, ShieldCheck, Volume2, Wallet } from "lucide-react";
 import { backend } from "../lib/persistence.js";
-import { brl } from "../lib/format.js";
+import { brl, parseMoney } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
 import { Badge, Button, Field, Input, Modal } from "./ui/primitives.jsx";
 
@@ -12,7 +12,7 @@ export default function Preferences({ open, onClose }) {
 
   const saveIncome = (event) => {
     event.preventDefault();
-    const value = Number(String(income).replace(/\./g, "").replace(",", ".")) || 0;
+    const value = parseMoney(income) ?? 0;
     actions.setSettings({ income: value });
   };
 

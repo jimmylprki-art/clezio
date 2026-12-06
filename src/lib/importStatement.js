@@ -1,4 +1,4 @@
-import { round2 } from "./format.js";
+import { parseMoney, round2 } from "./format.js";
 
 /**
  * Leitura de extrato/fatura (OFX ou CSV) para conciliação (dossiê 5.6).
@@ -24,8 +24,9 @@ export function parseOFX(text) {
       const m = block.match(new RegExp(`<${tag}>([^<\\r\\n]*)`, "i"));
       return m ? m[1].trim() : "";
     };
-    const amount = Number(get("TRNAMT").replace(",", "."));
-    if (!Number.isFinite(amount) || amount === 0) continue;
+    // OFX usa ponto, mas há bancos brasileiros que exportam com vírgula.
+    const amount = parseMoney(get("TRNAMT"));
+    if (amount === null || amount === 0) continue;
     const memo = get("MEMO") || get("NAME") || get("PAYEEID") || "Lançamento";
     const date = parseOfxDate(get("DTPOSTED"));
     if (!date) continue;
@@ -87,15 +88,12 @@ function normalizeCsvDate(raw) {
   return null;
 }
 
+/**
+ * "1.234,56" (Inter, Itaú), "-42.90" (Nubank), "R$ 10,00", "(123,45)".
+ * Antes os pontos eram sempre removidos: "42.90" do Nubank virava 4290.
+ */
 function normalizeCsvAmount(raw) {
-  const v = String(raw ?? "").trim();
-  if (!v) return null;
-  // (123,45) -> negative
-  const negative = /^\(.*\)$/.test(v);
-  const cleaned = v.replace(/[()]/g, "").replace(/\s/g, "").replace(/\./g, "").replace(",", ".");
-  const n = Number(cleaned);
-  if (!Number.isFinite(n)) return null;
-  return negative ? -Math.abs(n) : n;
+  return parseMoney(String(raw ?? ""));
 }
 
 export function parseCSV(text) {
@@ -103,15 +101,28 @@ export function parseCSV(text) {
   if (lines.length < 2) return [];
   const delimiter = detectDelimiter(text);
   const header = splitCsvLine(lines[0], delimiter).map((h) => h.toLowerCase());
-  const idx = (names) => header.findIndex((h) => names.some((n) => h.includes(n)));
+  // Cada coluna é usada uma vez só, na ordem de prioridade dos nomes:
+  // "Data Lançamento" é a data, não a descrição, mesmo contendo "lanç".
+  const taken = new Set();
+  const idx = (names) => {
+    for (const name of names) {
+      const found = header.findIndex((h, i) => !taken.has(i) && h.includes(name));
+      if (found >= 0) {
+        taken.add(found);
+        return found;
+      }
+    }
+    return -1;
+  };
 
   const dateIdx = idx(["data", "date", "dt"]);
-  const descIdx = idx(["desc", "hist", "memo", "lanç", "lanc", "estabelec"]);
+  const debitIdx = idx(["debito", "débito", "debit", "saida", "saída"]);
+  const creditIdx = idx(["credito", "crédito", "credit", "entrada"]);
   const amountIdx = idx(["valor", "amount", "value"]);
-  const debitIdx = idx(["debit", "debito", "débito", "saida", "saída"]);
-  const creditIdx = idx(["credit", "credito", "crédito", "entrada"]);
+  const descIdx = idx(["descri", "desc", "estabelec", "title", "título", "titulo", "hist", "memo", "lanç", "lanc"]);
 
   if (dateIdx < 0 || descIdx < 0) return [];
+  const cardStatement = header[descIdx] === "title" && amountIdx >= 0;
 
   const result = [];
   for (const line of lines.slice(1)) {
@@ -124,7 +135,8 @@ export function parseCSV(text) {
     let type = "debit";
     if (amountIdx >= 0) {
       amount = normalizeCsvAmount(cols[amountIdx]);
-      type = amount < 0 ? "debit" : "credit";
+      // Fatura de cartão (ex.: Nubank "date,title,amount"): compra vem positiva.
+      type = cardStatement ? (amount > 0 ? "debit" : "credit") : amount < 0 ? "debit" : "credit";
       amount = Math.abs(amount ?? 0);
     } else if (debitIdx >= 0 || creditIdx >= 0) {
       const debit = debitIdx >= 0 ? normalizeCsvAmount(cols[debitIdx]) : null;
@@ -156,4 +168,30 @@ export function statementSummary(items) {
   };
 }
 
-// round2 imported at top of file
+/**
+ * Conciliação: separa o que já existe nos lançamentos (mesmo dia, mesmo valor
+ * e mesma descrição) do que é novo. Repetições dentro do próprio arquivo
+ * continuam valendo — duas compras iguais no mesmo dia são duas compras.
+ */
+export function dedupeStatement(items, expenses = []) {
+  const keyOf = (date, amount, description) =>
+    `${String(date).slice(0, 10)}|${round2(amount).toFixed(2)}|${String(description ?? "").trim().toLowerCase()}`;
+  const existing = new Map();
+  for (const expense of expenses) {
+    const key = keyOf(expense.date, expense.amount, expense.description);
+    existing.set(key, (existing.get(key) ?? 0) + 1);
+  }
+  const fresh = [];
+  const duplicates = [];
+  for (const item of items) {
+    const key = keyOf(item.date, item.amount, item.description);
+    const left = existing.get(key) ?? 0;
+    if (left > 0) {
+      existing.set(key, left - 1);
+      duplicates.push(item);
+    } else {
+      fresh.push(item);
+    }
+  }
+  return { fresh, duplicates };
+}

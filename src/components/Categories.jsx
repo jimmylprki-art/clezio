@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, PiggyBank, Tags, Target, Wallet } from "lucide-react";
 import { colorForCategory } from "../lib/finance.js";
 import { subscriptionExpenses } from "../lib/localAdvisor.js";
-import { brl, monthLabel, pct } from "../lib/format.js";
+import { brl, monthLabel, parseMoney, pct } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
 import {
   Button,
@@ -109,7 +109,7 @@ export default function Categories() {
                     className="mt-3 flex items-end gap-2"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      const value = Number(String(draft).replace(/\./g, "").replace(",", ".")) || 0;
+                      const value = parseMoney(draft) ?? 0;
                       actions.setBudget(entry.category, value);
                       setEditing(null);
                       setDraft("");

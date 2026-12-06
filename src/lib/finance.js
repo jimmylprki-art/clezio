@@ -7,7 +7,7 @@
  * sem montar a interface.
  */
 import manifesto from "../data/manifesto.json";
-import { brl, clamp01, daysUntil, monthKeyOf, parseDay, round2, toNumber } from "./format.js";
+import { brl, clamp01, daysUntil, monthKeyOf, parseDay, round2, toISODay, toNumber } from "./format.js";
 
 export { manifesto };
 
@@ -100,8 +100,29 @@ export function expensesForMonth(expenses, monthKey) {
     .sort((a, b) => new Date(b.date) - new Date(a.date));
 }
 
-export function monthSnapshot(state, monthKey) {
-  const bills = billsForMonth(state.bills, monthKey);
+/**
+ * Boletos vencidos de meses anteriores que ainda têm saldo. Entram no mês
+ * atual (e nos seguintes) porque a dívida continua: sem isso, um boleto de
+ * novembro em atraso some do "falta pagar" de dezembro. Meses passados
+ * mostram só o próprio histórico.
+ */
+export function carriedOverBills(bills, monthKey, now = new Date()) {
+  if (monthKey < monthKeyOf(toISODay(now))) return [];
+  return bills
+    .filter(
+      (bill) =>
+        monthKeyOf(bill.dueDate) < monthKey &&
+        !isBillSettled(bill) &&
+        daysUntil(bill.dueDate, now) < 0,
+    )
+    .sort((a, b) => parseDay(a.dueDate) - parseDay(b.dueDate));
+}
+
+export function monthSnapshot(state, monthKey, now = new Date()) {
+  const ownBills = billsForMonth(state.bills, monthKey);
+  const carried = carriedOverBills(state.bills, monthKey, now);
+  // atrasados primeiro: são os que pedem ação
+  const bills = [...carried, ...ownBills];
   const expenses = expensesForMonth(state.expenses, monthKey);
 
   const billsTotal = bills.reduce((sum, bill) => sum + billTotal(bill), 0);
@@ -110,20 +131,23 @@ export function monthSnapshot(state, monthKey) {
   const expensesTotal = expenses.reduce((sum, expense) => sum + toNumber(expense.amount), 0);
 
   const open = bills.filter((bill) => !isBillSettled(bill));
-  const overdue = open.filter((bill) => daysUntil(bill.dueDate) < 0);
+  const overdue = open.filter((bill) => daysUntil(bill.dueDate, now) < 0);
 
   return {
     monthKey,
     bills,
+    ownBills,
+    carriedOver: carried,
+    carriedOverRemaining: round2(carried.reduce((sum, bill) => sum + billRemaining(bill), 0)),
     expenses,
-    billsTotal,
-    billsPaid,
-    billsRemaining,
-    expensesTotal,
+    billsTotal: round2(billsTotal),
+    billsPaid: round2(billsPaid),
+    billsRemaining: round2(billsRemaining),
+    expensesTotal: round2(expensesTotal),
     openBills: open,
     overdueCount: overdue.length,
     openCount: open.length,
-    nextBill: open.find((bill) => daysUntil(bill.dueDate) >= 0) ?? null,
+    nextBill: open.find((bill) => daysUntil(bill.dueDate, now) >= 0) ?? null,
   };
 }
 
@@ -178,7 +202,7 @@ export function spendingByCategory(snapshot) {
     merged.get(expense.category || "Despesas Extras").fromExpenses += amount;
   }
 
-  for (const bill of snapshot.bills) {
+  for (const bill of snapshot.ownBills ?? snapshot.bills) {
     const amount = billPaid(bill);
     if (amount <= 0) continue;
     push(bill.category, bill.subcategory, amount);
@@ -310,22 +334,30 @@ export function cardUtilization(card) {
   return limit > 0 ? clamp01(toNumber(card.used) / limit) : 0;
 }
 
+/**
+ * Dias até o próximo "dia N" do mês. Dia 31 em mês de 30 dias (ou 29/30/31
+ * em fevereiro) vira o último dia do mês, como fazem os bancos — sem isso o
+ * `new Date` transborda para o mês seguinte e o prazo sai errado.
+ */
+function daysUntilDayOfMonth(day, from) {
+  const wanted = Math.round(toNumber(day));
+  if (!wanted) return 0;
+  const today = new Date(from.getFullYear(), from.getMonth(), from.getDate(), 12);
+  const occurrence = (offset) => {
+    const lastDay = new Date(from.getFullYear(), from.getMonth() + offset + 1, 0).getDate();
+    return new Date(from.getFullYear(), from.getMonth() + offset, Math.min(wanted, lastDay), 12);
+  };
+  let target = occurrence(0);
+  if (target < today) target = occurrence(1);
+  return Math.round((target - today) / 86_400_000);
+}
+
 export function daysUntilClosing(card, from = new Date()) {
-  const closing = toNumber(card.closingDay);
-  if (!closing) return 0;
-  const base = from.getDate();
-  if (closing >= base) return closing - base;
-  const next = new Date(from.getFullYear(), from.getMonth() + 1, closing);
-  return Math.round((next - new Date(from.getFullYear(), from.getMonth(), base)) / 86_400_000);
+  return daysUntilDayOfMonth(card.closingDay, from);
 }
 
 export function daysUntilDue(card, from = new Date()) {
-  const due = toNumber(card.dueDay);
-  if (!due) return 0;
-  const base = from.getDate();
-  if (due >= base) return due - base;
-  const next = new Date(from.getFullYear(), from.getMonth() + 1, due);
-  return Math.round((next - new Date(from.getFullYear(), from.getMonth(), base)) / 86_400_000);
+  return daysUntilDayOfMonth(card.dueDay, from);
 }
 
 /**
@@ -366,7 +398,7 @@ export function recommendCard(cards, amount, from = new Date()) {
       ranked: [],
       fits: false,
       reason: best
-        ? `Nenhum cartão tem ${value > 0 ? "limite disponível para essa compra" : "limite livre"}. O maior saldo é o ${best.card.name}, com ${best.available.toFixed(2)} disponíveis.`
+        ? `Nenhum cartão tem ${value > 0 ? "limite disponível para essa compra" : "limite livre"}. O maior saldo é o ${best.card.name}, com ${brl(best.available)} disponíveis.`
         : "Cadastre um cartão para receber a recomendação.",
     };
   }

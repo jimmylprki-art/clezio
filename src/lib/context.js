@@ -5,7 +5,7 @@
  * ISO e valores já calculados. Isso mantém o prompt curto, evita que o modelo
  * "recalcule" errado e reduz o que sai do dispositivo.
  */
-import { billRemaining, billStatus } from "./finance.js";
+import { billRemaining, billStatus, cardAvailable } from "./finance.js";
 import { monthLabel, todayISO } from "./format.js";
 
 export function summarizeForAI(state, snapshot, buckets) {
@@ -19,6 +19,7 @@ export function summarizeForAI(state, snapshot, buckets) {
       boletosEmAberto: snapshot.billsRemaining,
       gastosNoCartao: snapshot.expensesTotal,
       boletosVencidos: snapshot.overdueCount,
+      atrasadosDeMesesAnteriores: snapshot.carriedOverRemaining ?? 0,
     },
     termometro: buckets.buckets.map((bucket) => ({
       faixa: bucket.label,
@@ -50,7 +51,7 @@ export function summarizeForAI(state, snapshot, buckets) {
       banco: card.bank,
       limite: card.limit,
       usado: card.used,
-      disponivel: Math.max(0, card.limit - card.used),
+      disponivel: cardAvailable(card),
       fechaDia: card.closingDay,
       venceDia: card.dueDay,
     })),
