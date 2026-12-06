@@ -118,7 +118,7 @@ export function recurrenceLabel(person) {
 
 /* -------------------------------------------------------------- recorrência */
 
-function matchesRule(person, date) {
+export function matchesRule(person, date) {
   if (person.frequency === "weekly") return date.getDay() === person.weekday;
   if (person.frequency === "daily") return person.weekdays.includes(date.getDay());
   const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
