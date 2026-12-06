@@ -27,9 +27,8 @@ const PROVIDERS = {
     keyEnv: "GROQ_API_KEY",
     // llama-3.3-70b-versatile e llama-4-scout foram desligados pelo Groq em 2026.
     chatModel: (env) => env.GROQ_MODEL || "openai/gpt-oss-120b",
-    // Sem modelo de visão padrão no Groq: o OCR usa Gemini/OpenRouter, a não
-    // ser que GROQ_VISION_MODEL seja configurado.
-    visionModel: (env) => env.GROQ_VISION_MODEL || null,
+    // Modelo de visão disponível no Groq (dez/2026, docs/vision): lê boleto e nota.
+    visionModel: (env) => env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b",
   },
   gemini: {
     id: "gemini",
@@ -225,6 +224,8 @@ async function extract(payload, env, origin) {
     env,
     (provider) => ({
       model: provider.visionModel(env),
+      // Qwen no Groq: sem "pensar em voz alta" antes do JSON (mais rápido e limpo).
+      ...(provider.id === "groq" && /qwen/i.test(provider.visionModel(env) || "") ? { reasoning_effort: "none" } : {}),
       messages: [
         {
           role: "user",
