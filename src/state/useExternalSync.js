@@ -178,10 +178,11 @@ export function useExternalSync(state, setState, ready = true, getToken = null) 
   }, []);
 
   const getLink = useCallback(() => client.getLink(), [client]);
+  const rotateLink = useCallback(() => client.rotateLink(), [client]);
   const getPhoto = useCallback((id) => client.getPhoto(id), [client]);
 
   return useMemo(
-    () => ({ config, configured: client.configured, status, saveConfig, syncNow, getLink, getPhoto }),
-    [config, client, status, saveConfig, syncNow, getLink, getPhoto],
+    () => ({ config, configured: client.configured, status, saveConfig, syncNow, getLink, rotateLink, getPhoto }),
+    [config, client, status, saveConfig, syncNow, getLink, rotateLink, getPhoto],
   );
 }

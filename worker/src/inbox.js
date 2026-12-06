@@ -1,7 +1,10 @@
 /**
  * Lançamentos externos: formulário por link (funcionário) + caixa de entrada (dono).
  *
- * Funcionário — `?c=SUBMIT_CODE`, mesma origem do Worker:
+ * Cada conta do Clézio tem o seu link e a sua caixa. O dono original (chave
+ * OWNER_KEY, link SUBMIT_CODE ou conta em OWNER_UIDS) é a conta "".
+ *
+ * Funcionário — `?c=CÓDIGO_DO_LINK`, mesma origem do Worker:
  *   GET  /lancar            página do formulário
  *   GET  /api/payees        lista de quem recebe (sem chave Pix de funcionário)
  *   GET  /api/entries       lançamentos do link com status (sem foto nem chave Pix)
@@ -170,26 +173,40 @@ function sanitizeStatus(list) {
  * (a IA continua na raiz). `siteOrigin(origin)` devolve a origem se for o
  * site do Clézio (ou localhost), senão null.
  */
-export async function handleInbox(request, env, store, { siteOrigin, verifyOwner = async () => false }) {
+/** Código novo de link: 24 bytes aleatórios (impossível de adivinhar). */
+export function newLinkCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** De quem é este link? "" = dono original; uid = outra conta; null = link inválido. */
+async function linkTenant(code, env, store) {
+  if (!code) return null;
+  if (safeEqual(code, env.SUBMIT_CODE) && (await store.getFlag("legacy_link_revoked")) !== "1") return "";
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(code)) return null;
+  return store.linkOwner(code);
+}
+
+export async function handleInbox(request, env, store, { siteOrigin, verifyUser = async () => null }) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (path !== "/lancar" && !path.startsWith("/api/")) return null;
 
   const selfOrigin = url.origin;
-  const submitOk = safeEqual(url.searchParams.get("c"), env.SUBMIT_CODE);
+  const owners = String(env.OWNER_UIDS || "").split(",").map((id) => id.trim()).filter(Boolean);
 
   /* ---------------- página do formulário ---------------- */
   if (path === "/lancar") {
     if (request.method !== "GET") return reply({ error: "method_not_allowed" }, 405);
-    return submitOk ? html(formPage()) : html(errorPage(), 403);
+    return (await linkTenant(url.searchParams.get("c"), env, store)) !== null ? html(formPage()) : html(errorPage(), 403);
   }
 
   /* ---------------- rotas do dono ---------------- */
   // Tudo que não é o formulário é do dono — inclusive o preflight (OPTIONS) do site.
   const ownerRoutes = (path === "/api/inbox" && request.method !== "POST") || request.method === "OPTIONS";
   const isOwner =
-    ownerRoutes || path === "/api/inbox/ack" || path === "/api/status" || path === "/api/link" || path.startsWith("/api/photo/") ||
-    (path === "/api/payees" && request.method === "PUT");
+    ownerRoutes || path === "/api/inbox/ack" || path === "/api/status" || path === "/api/link" || path === "/api/link/rotate" ||
+    path.startsWith("/api/photo/") || (path === "/api/payees" && request.method === "PUT");
 
   if (isOwner) {
     const origin = request.headers.get("Origin");
@@ -211,28 +228,34 @@ export async function handleInbox(request, env, store, { siteOrigin, verifyOwner
     if (!cors && origin && origin !== selfOrigin) return reply({ error: "origin_not_allowed" }, 403);
     const headers = cors ? { "Access-Control-Allow-Origin": cors, Vary: "Origin" } : {};
     const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-    // Dono: a chave antiga (OWNER_KEY) ou o login do Clézio de uma conta em OWNER_UIDS.
-    if (!safeEqual(token, env.OWNER_KEY) && !(await verifyOwner(token))) return reply({ error: "unauthorized" }, 401, headers);
+    // Quem é: a chave antiga (dono original) ou o login do Clézio (cada conta, a sua caixa).
+    let tenant = null;
+    if (safeEqual(token, env.OWNER_KEY)) tenant = "";
+    else if (token.split(".").length === 3) {
+      const uid = await verifyUser(token);
+      if (uid) tenant = owners.includes(uid) ? "" : uid;
+    }
+    if (tenant === null) return reply({ error: "unauthorized" }, 401, headers);
 
     if (path === "/api/inbox" && request.method === "GET") {
-      return reply({ entries: await store.listPending() }, 200, headers);
+      return reply({ entries: await store.listPending(tenant) }, 200, headers);
     }
     if (path === "/api/inbox/ack" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
       const ids = Array.isArray(body.ids) ? body.ids.filter((id) => typeof id === "string").slice(0, 500) : [];
-      await store.markImported(ids, new Date().toISOString());
+      await store.markImported(tenant, ids, new Date().toISOString());
       return reply({ ok: true, count: ids.length }, 200, headers);
     }
     if (path === "/api/payees" && request.method === "PUT") {
       const body = await request.json().catch(() => ({}));
       const payees = sanitizePayees(body.payees);
-      await store.setPayees(payees);
+      await store.setPayees(tenant, payees);
       return reply({ ok: true, count: payees.length }, 200, headers);
     }
     if (path === "/api/status" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
       const updates = sanitizeStatus(body.updates);
-      await store.setStatus(updates);
+      await store.setStatus(tenant, updates);
       return reply({ ok: true, count: updates.length }, 200, headers);
     }
     if (path.startsWith("/api/photo/") && request.method === "GET") {
@@ -242,31 +265,46 @@ export async function handleInbox(request, env, store, { siteOrigin, verifyOwner
       } catch {
         return reply({ error: "not_found" }, 404, headers);
       }
-      const photo = await store.getPhoto(id);
+      const photo = await store.getPhoto(tenant, id);
       return photo ? reply({ photo }, 200, headers) : reply({ error: "not_found" }, 404, headers);
     }
     if (path === "/api/link" && request.method === "GET") {
-      if (!env.SUBMIT_CODE) return reply({ error: "submit_code_missing" }, 500, headers);
-      return reply({ url: `${selfOrigin}/lancar?c=${encodeURIComponent(env.SUBMIT_CODE)}` }, 200, headers);
+      let code = await store.linkFor(tenant);
+      // Dono original: continua com o link de sempre enquanto ele não for trocado.
+      if (!code && tenant === "" && env.SUBMIT_CODE && (await store.getFlag("legacy_link_revoked")) !== "1") code = env.SUBMIT_CODE;
+      if (!code) {
+        code = newLinkCode();
+        await store.createLink(tenant, code);
+      }
+      return reply({ url: `${selfOrigin}/lancar?c=${encodeURIComponent(code)}` }, 200, headers);
+    }
+    if (path === "/api/link/rotate" && request.method === "POST") {
+      // Link vazou: o antigo para de funcionar na hora e sai um novo.
+      await store.revokeLinks(tenant);
+      if (tenant === "") await store.setFlag("legacy_link_revoked", "1");
+      const code = newLinkCode();
+      await store.createLink(tenant, code);
+      return reply({ url: `${selfOrigin}/lancar?c=${encodeURIComponent(code)}` }, 200, headers);
     }
     return reply({ error: "not_found" }, 404, headers);
   }
 
   /* ---------------- rotas do formulário ---------------- */
-  if (!submitOk) return reply({ error: "forbidden" }, 403);
+  const formTenant = await linkTenant(url.searchParams.get("c"), env, store);
+  if (formTenant === null) return reply({ error: "forbidden" }, 403);
 
   if (path === "/api/payees" && request.method === "GET") {
-    return reply({ payees: publicPayees(await store.getPayees()) }, 200);
+    return reply({ payees: publicPayees(await store.getPayees(formTenant)) }, 200);
   }
   if (path === "/api/entries" && request.method === "GET") {
-    return reply({ entries: await store.listForForm(new Date()) }, 200);
+    return reply({ entries: await store.listForForm(formTenant, new Date()) }, 200);
   }
   if (path === "/api/inbox" && request.method === "POST") {
     const body = await request.json().catch(() => null);
     if (!body) return reply({ error: "invalid_json" }, 400);
-    const result = validateEntry(body, await store.getPayees(), new Date());
+    const result = validateEntry(body, await store.getPayees(formTenant), new Date());
     if (result.error) return reply({ error: result.error, field: result.field }, result.status ?? 400);
-    await store.insertEntry(result.entry);
+    await store.insertEntry(formTenant, result.entry);
     const { photo, pixKey, boletoCode, importedAt, ...shown } = result.entry;
     void photo;
     void pixKey;

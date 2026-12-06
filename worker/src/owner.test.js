@@ -3,6 +3,7 @@ import worker from "./index.js";
 import { createMemoryStore } from "./store.js";
 
 const ORIGIN = "https://jimmylprki-art.github.io";
+const BASE = "https://clezio-ia.example.workers.dev";
 const enc = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
 
 async function signer() {
@@ -21,22 +22,69 @@ async function signer() {
   return { keys, token };
 }
 
-const get = (token) =>
-  new Request("https://clezio-ia.example.workers.dev/api/inbox", { headers: { Origin: ORIGIN, Authorization: `Bearer ${token}` } });
+const owner = (path, credential, init = {}) =>
+  new Request(`${BASE}${path}`, { ...init, headers: { Origin: ORIGIN, "Content-Type": "application/json", Authorization: `Bearer ${credential}` } });
 
-describe("dono do link pelo login", () => {
-  it("conta em OWNER_UIDS entra sem a chave; outra conta não", async () => {
-    const { keys, token } = await signer();
-    const env = {
-      OWNER_KEY: "chave-antiga",
-      OWNER_UIDS: "dono-1",
-      FIREBASE_PROJECT_ID: "proj",
-      __TEST_KEYS__: keys,
-      __TEST_STORE__: createMemoryStore(),
-    };
-    expect((await worker.fetch(get(await token("dono-1")), env)).status).toBe(200);
-    expect((await worker.fetch(get(await token("outra-conta")), env)).status).toBe(401);
-    expect((await worker.fetch(get("chave-antiga"), env)).status).toBe(200);
-    expect((await worker.fetch(get("errada"), env)).status).toBe(401);
+const submit = (code, body) =>
+  new Request(`${BASE}/api/inbox?c=${encodeURIComponent(code)}`, {
+    method: "POST",
+    headers: { Origin: BASE, "Content-Type": "application/json" },
+    body: JSON.stringify({ kind: "supplier", payeeName: "Hortifruti", amount: "100", dueDate: "2026-12-20", method: "pix", ...body }),
+  });
+
+const codeOf = async (res) => new URL((await res.json()).url).searchParams.get("c");
+
+async function setup() {
+  const { keys, token } = await signer();
+  const env = {
+    OWNER_KEY: "chave-antiga",
+    SUBMIT_CODE: "codigo-antigo-do-link",
+    OWNER_UIDS: "dono-1",
+    FIREBASE_PROJECT_ID: "proj",
+    __TEST_KEYS__: keys,
+    __TEST_STORE__: createMemoryStore(),
+  };
+  return { env, token };
+}
+
+describe("link por conta", () => {
+  it("dono original: login ou chave antiga, com o link de sempre", async () => {
+    const { env, token } = await setup();
+    expect((await worker.fetch(owner("/api/inbox", await token("dono-1")), env)).status).toBe(200);
+    expect((await worker.fetch(owner("/api/inbox", "chave-antiga"), env)).status).toBe(200);
+    expect(await codeOf(await worker.fetch(owner("/api/link", await token("dono-1")), env))).toBe("codigo-antigo-do-link");
+    expect((await worker.fetch(owner("/api/inbox", "errada"), env)).status).toBe(401);
+  });
+
+  it("conta nova ganha link próprio e só vê o que chega por ele", async () => {
+    const { env, token } = await setup();
+    const ana = await token("ana");
+    const anaCode = await codeOf(await worker.fetch(owner("/api/link", ana), env));
+    expect(anaCode).not.toBe("codigo-antigo-do-link");
+    expect(anaCode.length).toBeGreaterThanOrEqual(30);
+    // pedir de novo devolve o mesmo link
+    expect(await codeOf(await worker.fetch(owner("/api/link", ana), env))).toBe(anaCode);
+
+    expect((await worker.fetch(submit(anaCode, { payeeName: "Fornecedor da Ana" }), env)).status).toBe(201);
+    expect((await worker.fetch(submit("codigo-antigo-do-link", { payeeName: "Fornecedor do dono" }), env)).status).toBe(201);
+
+    const anaInbox = (await (await worker.fetch(owner("/api/inbox", ana), env)).json()).entries;
+    const ownerInbox = (await (await worker.fetch(owner("/api/inbox", "chave-antiga"), env)).json()).entries;
+    expect(anaInbox.map((e) => e.payeeName)).toEqual(["Fornecedor da Ana"]);
+    expect(ownerInbox.map((e) => e.payeeName)).toEqual(["Fornecedor do dono"]);
+
+    // a Ana não consegue mexer no lançamento do dono
+    await worker.fetch(owner("/api/status", ana, { method: "POST", body: JSON.stringify({ updates: [{ id: ownerInbox[0].id, status: "paid" }] }) }), env);
+    const after = (await (await worker.fetch(owner("/api/inbox", "chave-antiga"), env)).json()).entries;
+    expect(after[0].status).toBe("pending");
+  });
+
+  it("trocar o link desliga o antigo na hora", async () => {
+    const { env, token } = await setup();
+    const dono = await token("dono-1");
+    const novo = await codeOf(await worker.fetch(owner("/api/link/rotate", dono, { method: "POST" }), env));
+    expect((await worker.fetch(new Request(`${BASE}/lancar?c=codigo-antigo-do-link`), env)).status).toBe(403);
+    expect((await worker.fetch(new Request(`${BASE}/lancar?c=${novo}`), env)).status).toBe(200);
+    expect(await codeOf(await worker.fetch(owner("/api/link", dono), env))).toBe(novo);
   });
 });
