@@ -19,7 +19,14 @@ FIREBASE_PROJECT_ID = "clezio-secretario"
 #   npx wrangler secret put GEMINI_API_KEY
 #   npx wrangler secret put OPENROUTER_API_KEY
 
-# Banco dos lançamentos externos (D1 grátis). O id não é segredo.
+# Alarmes por push: confere a cada minuto o que chegou na hora.
+[triggers]
+crons = ["* * * * *"]
+
+# Chave do push (VAPID), gerada uma vez — veja worker/README.md:
+#   node scripts/vapid-key.mjs | npx wrangler secret put VAPID_PRIVATE_JWK
+
+# Banco dos lançamentos externos e dos alarmes (D1 grátis). O id não é segredo.
 [[d1_databases]]
 binding = "DB"
 database_name = "clezio-lancamentos"

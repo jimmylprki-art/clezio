@@ -100,6 +100,7 @@ export const DEVICE_KEYS = [
   "ai.chat.cache",
   "clezio.external.v1",
   "clezio.external.queue.v1",
+  "clezio.push.v1",
 ];
 
 export function clearDeviceData(storage = typeof localStorage === "undefined" ? null : localStorage) {
