@@ -27,3 +27,6 @@ graphify-out/cache
 .claude
 graphify-out
 skills-lock.json
+
+# Cópias de segurança do banco (dados sensíveis): nunca no GitHub
+*.sql
