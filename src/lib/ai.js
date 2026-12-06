@@ -54,6 +54,9 @@ export const isAiEnabled = Boolean(hasAnyKey || proxyUrl)
 
 export const MODEL = PROVIDERS[0]?.chatModel || 'gemini-3.8-flash'
 
+// Erros que fazem a cadeia pular para o próximo provedor em vez de abortar.
+const RETRYABLE_STATUS = [401, 402, 403, 404, 429, 500, 502, 503, 504]
+
 let lastUsedProvider = null
 export function providerLabel() {
   return lastUsedProvider ? `${lastUsedProvider.label} · ${lastUsedProvider.chatModel}` : 'Modo local · sem chave'
@@ -193,12 +196,37 @@ async function tryVisionProvider(provider, base64, mimeType) {
   return parseLenientJSON(data.choices?.[0]?.message?.content || '')
 }
 
+// OCR via proxy serverless (action "extract"); o servidor devolve o JSON já parseado.
+async function tryProxyVision(base64, mimeType) {
+  const res = await fetch(proxyUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'extract', base64, mimeType }),
+    signal: AbortSignal.timeout(35_000),
+  })
+  if (!res.ok) throw { status: res.status }
+  const data = await res.json()
+  if (!data || typeof data !== 'object' || data.error) throw { status: res.status }
+  return data
+}
+
+// extractFromImage: proxy (se configurado) → provedores com visão → erro amigável.
 export async function extractFromImage(file) {
-  if (!isAiEnabled || usesProxy) {
-    throw new Error('OCR indisponível no servidor (chave de IA não configurada).')
+  if (!isAiEnabled) {
+    throw new Error('OCR indisponível: nenhuma chave de IA configurada. Digite o valor e vencimento manualmente.')
   }
   const data = await fileToBase64(file)
   const mimeType = file.type || 'image/jpeg'
+
+  if (usesProxy) {
+    try {
+      const parsed = await tryProxyVision(data, mimeType)
+      lastUsedProvider = PROXY_PROVIDER
+      return parsed
+    } catch {
+      // proxy falhou: tenta chaves diretas, se houver
+    }
+  }
 
   for (const provider of PROVIDERS) {
     if (!provider.vision) continue
@@ -209,14 +237,11 @@ export async function extractFromImage(file) {
       lastUsedProvider = provider
       return parsed
     } catch (err) {
-      if (err.status && [401,402,403,404,429,500,502,503,504].includes(err.status)) {
-        markProviderExhausted(provider.id, err.isDaily)
-        continue
-      }
-      throw err
+      const known = err?.status && RETRYABLE_STATUS.includes(err.status)
+      markProviderExhausted(provider.id, known ? err.isDaily : false)
     }
   }
-  throw new Error('OCR indisponível: cota esgotada em todos os provedores. Digite o valor e vencimento manualmente.')
+  throw new Error('OCR indisponível agora (cota esgotada ou sem conexão). Digite o valor e vencimento manualmente.')
 }
 
 // SYSTEM INSTRUCTION para o Secretário
@@ -259,9 +284,6 @@ async function tryProvider(provider, messages) {
   const data = await res.json()
   return data.choices?.[0]?.message?.content || ''
 }
-
-// Erros que fazem a cadeia pular para o próximo provedor em vez de abortar.
-const RETRYABLE_STATUS = [401, 402, 403, 404, 429, 500, 502, 503, 504]
 
 // Chat via proxy serverless: a chave vive só no servidor.
 async function tryProxy(history, message, contextText) {

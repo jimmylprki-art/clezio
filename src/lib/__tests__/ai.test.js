@@ -175,3 +175,66 @@ describe("askSecretary · proxy", () => {
     expect(answer.provider.id).toBe("gemini");
   });
 });
+
+describe("extractFromImage · proxy e fallback", () => {
+  const PROXY = "https://us-central1-demo.cloudfunctions.net/geminiProxy";
+  const boleto = { kind: "bill", creditor: "Enel", amount: 187.42, dueDate: "2026-12-10" };
+  const file = { name: "boleto.jpg", type: "image/jpeg" };
+
+  /** FileReader mínimo: o ambiente de teste é Node, sem DOM. */
+  class FakeFileReader {
+    readAsDataURL() {
+      this.result = "data:image/jpeg;base64,QUJD";
+      queueMicrotask(() => this.onload());
+    }
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal("FileReader", FakeFileReader);
+  });
+
+  it("usa o proxy (action extract) quando configurado", async () => {
+    const ai = await loadAi({ VITE_AI_PROXY_URL: PROXY });
+    const fetchMock = vi.fn(async () => jsonResponse(200, boleto));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const parsed = await ai.extractFromImage(file);
+
+    expect(parsed.amount).toBe(187.42);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(PROXY);
+    const body = JSON.parse(init.body);
+    expect(body.action).toBe("extract");
+    expect(body.base64).toBe("QUJD");
+    expect(body.mimeType).toBe("image/jpeg");
+  });
+
+  it("tenta a chave direta quando o proxy falha", async () => {
+    const ai = await loadAi({ VITE_AI_PROXY_URL: PROXY, VITE_GROQ_API_KEY: "q" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url) => (url === PROXY ? jsonResponse(500, { error: "openrouter_error" }) : chatOk(JSON.stringify(boleto)))),
+    );
+
+    const parsed = await ai.extractFromImage(file);
+
+    expect(parsed.creditor).toBe("Enel");
+    expect(ai.lastProvider().id).toBe("groq");
+  });
+
+  it("explica que dá para digitar à mão quando tudo falha", async () => {
+    const ai = await loadAi({ VITE_GEMINI_API_KEY: "g" });
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(429, {}, { "retry-after": "3600" })));
+
+    await expect(ai.extractFromImage(file)).rejects.toThrow(/manualmente/);
+  });
+
+  it("sem chave nem proxy recusa sem chamar a rede", async () => {
+    const ai = await loadAi();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(ai.extractFromImage(file)).rejects.toThrow(/manualmente/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
