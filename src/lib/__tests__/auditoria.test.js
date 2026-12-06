@@ -9,7 +9,7 @@ import { dedupeStatement, parseCSV, parseOFX } from "../importStatement.js";
 import { localAnswer, parseAmount, parseEntry } from "../localAdvisor.js";
 import { normalizeCard, normalizeExpense } from "../../state/initialState.js";
 
-const plain = (text) => String(text).replace(/ /g, " ");
+const plain = (text) => String(text).replace(/\u00a0/g, " ");
 
 describe("parseMoney · valores digitados", () => {
   it.each([
