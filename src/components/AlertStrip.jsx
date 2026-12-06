@@ -32,7 +32,7 @@ export default function AlertStrip({ onOpenBills }) {
         </p>
         <div className="flex shrink-0 items-center gap-1">
           <Button size="sm" variant="subtle" onClick={playAlarmTone}>
-            <Volume2 className="size-3.5" /> Testar
+            <Volume2 className="size-3.5" /> <span className="hidden sm:inline">Testar</span>
           </Button>
           {permission === "default" ? (
             <Button
@@ -44,7 +44,7 @@ export default function AlertStrip({ onOpenBills }) {
             </Button>
           ) : permission === "denied" ? (
             <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700">
-              <BellOff className="size-3" /> bloqueado
+              <BellOff className="size-3" /> <span className="hidden sm:inline">bloqueado</span>
             </span>
           ) : null}
         </div>
