@@ -276,3 +276,12 @@ describe("mergePerson · edição do cadastro", () => {
     expect(merged).toMatchObject({ id: "p1", startDate: "2026-10-01", generatedDates: ["2026-10-05"], phone: "48 99999-0000" });
   });
 });
+
+describe("mergePerson · reativação", () => {
+  it("reativar quem estava pausado não cobra o período parado", () => {
+    const now = new Date(2026, 11, 6, 12);
+    const paused = normalizePerson({ id: "p1", name: "Caio", recurring: true, frequency: "daily", agreedAmount: 100, active: false, startDate: "2026-10-01" });
+    const merged = mergePerson(paused, { active: true }, now);
+    expect(merged.startDate).toBe("2026-12-06");
+  });
+});

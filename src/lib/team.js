@@ -199,13 +199,14 @@ export function teamPaymentBill(person, { amount, dueDate, description }) {
 }
 
 /**
- * Aplica a edição do cadastro. Ligar a recorrência ou trocar a frequência
+ * Aplica a edição do cadastro. Ligar a recorrência, reativar ou trocar a frequência
  * recomeça a contagem de hoje: sem isso, quem foi cadastrado em outubro e
  * virou "diária" em dezembro ganharia 60 dias de diárias retroativas.
  */
 export function mergePerson(person, patch, now = new Date()) {
   const merged = { ...person, ...patch, id: person.id, generatedDates: person.generatedDates, startDate: person.startDate };
-  const turnedOn = !person.recurring && Boolean(merged.recurring);
+  const turnedOn =
+    (!person.recurring && Boolean(merged.recurring)) || (person.active === false && merged.active !== false);
   const changed = (merged.frequency ?? "monthly") !== (person.frequency ?? "monthly");
   if (merged.recurring && (turnedOn || changed)) merged.startDate = toISODay(now);
   return normalizePerson(merged, now);

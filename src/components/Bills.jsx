@@ -19,6 +19,7 @@ import {
   manifesto,
 } from "../lib/finance.js";
 import { brl, dayLabel, dueLabel, daysUntil, monthLabel, parseMoney, round2, todayISO } from "../lib/format.js";
+import { TEAM_CATEGORY } from "../lib/team.js";
 import { useFinance } from "../state/financeContext.js";
 import {
   Badge,
@@ -40,7 +41,15 @@ const FILTERS = [
   { id: "partial", label: "Parciais" },
   { id: "paid", label: "Quitados" },
   { id: "all", label: "Todos" },
+  { id: "team", label: "Equipe" },
 ];
+
+const matchesFilter = (bill, filter) => {
+  if (filter === "all") return true;
+  if (filter === "open") return !isBillSettled(bill);
+  if (filter === "team") return bill.category === TEAM_CATEGORY;
+  return billStatus(bill) === filter;
+};
 
 const STATUS_TONE = { pending: "sky", partial: "warn", paid: "success" };
 
@@ -50,11 +59,10 @@ export default function Bills({ openNew = false }) {
   const [payTarget, setPayTarget] = useState(null);
   const [creating, setCreating] = useState(() => Boolean(openNew));
 
-  const bills = useMemo(() => {
-    if (filter === "all") return snapshot.bills;
-    if (filter === "open") return snapshot.bills.filter((bill) => !isBillSettled(bill));
-    return snapshot.bills.filter((bill) => billStatus(bill) === filter);
-  }, [filter, snapshot.bills]);
+  const bills = useMemo(
+    () => snapshot.bills.filter((bill) => matchesFilter(bill, filter)),
+    [filter, snapshot.bills],
+  );
 
   return (
     <div className="space-y-4">
@@ -96,11 +104,7 @@ export default function Bills({ openNew = false }) {
           >
             {option.label}
             <span className="ml-1 text-[10px] opacity-70">
-              {option.id === "all"
-                ? snapshot.bills.length
-                : option.id === "open"
-                  ? snapshot.bills.filter((bill) => !isBillSettled(bill)).length
-                  : snapshot.bills.filter((bill) => billStatus(bill) === option.id).length}
+              {snapshot.bills.filter((bill) => matchesFilter(bill, option.id)).length}
             </span>
           </button>
         ))}
@@ -219,7 +223,7 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
   );
 }
 
-function PaymentModal({ bill, onClose }) {
+export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
   const { actions } = useFinance();
   const [value, setValue] = useState(() => (bill ? String(billRemaining(bill)).replace(".", ",") : ""));
 
@@ -239,7 +243,7 @@ function PaymentModal({ bill, onClose }) {
   return (
     <Modal
       open={Boolean(bill)}
-      title="Dar baixa"
+      title={title}
       description={`${bill.creditor} · saldo de ${brl(remaining)}`}
       onClose={onClose}
       footer={

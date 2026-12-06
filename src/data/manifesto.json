@@ -46,69 +46,23 @@
     }
   },
   "navigationTabs": [
-    {
-      "id": "dashboard",
-      "label": "Visão Geral"
-    },
-    {
-      "id": "assistant",
-      "label": "Secretário IA (Voz & Foto)"
-    },
-    {
-      "id": "bills",
-      "label": "Boletos & Baixas"
-    },
-    {
-      "id": "cards",
-      "label": "Melhor Cartão"
-    },
-    {
-      "id": "categories",
-      "label": "Categorias"
-    }
+    { "id": "dashboard", "label": "Visão Geral" },
+    { "id": "assistant", "label": "Secretário IA (Voz & Foto)" },
+    { "id": "bills", "label": "Boletos & Baixas" },
+    { "id": "cards", "label": "Melhor Cartão" },
+    { "id": "team", "label": "Equipe & Pix" },
+    { "id": "categories", "label": "Categorias" }
   ],
   "initialData": {
     "categories": {
-      "Moradia": [
-        "Luz",
-        "Água",
-        "Internet",
-        "Aluguel / Condomínio",
-        "Manutenção"
-      ],
-      "Alimentação": [
-        "Mercado",
-        "Padaria",
-        "Restaurante / Delivery"
-      ],
-      "Transporte": [
-        "Combustível",
-        "Manutenção",
-        "Uber / 99",
-        "Estacionamento"
-      ],
-      "Saúde": [
-        "Farmácia",
-        "Consultas",
-        "Exames"
-      ],
-      "Lazer": [
-        "Passeios",
-        "Streaming / Assinaturas"
-      ],
-      "Cartão de Crédito": [
-        "Fatura Total",
-        "Pagamento Parcial / Rotativo"
-      ],
-      "Despesas Extras": [
-        "Imprevistos",
-        "Serviços",
-        "Outros"
-      ],
-      "Equipe": [
-        "Funcionários",
-        "Freelancers"
-      ]
+      "Moradia": ["Luz", "Água", "Internet", "Aluguel / Condomínio", "Manutenção"],
+      "Alimentação": ["Mercado", "Padaria", "Restaurante / Delivery"],
+      "Transporte": ["Combustível", "Manutenção", "Uber / 99", "Estacionamento"],
+      "Saúde": ["Farmácia", "Consultas", "Exames"],
+      "Lazer": ["Passeios", "Streaming / Assinaturas"],
+      "Cartão de Crédito": ["Fatura Total", "Pagamento Parcial / Rotativo"],
+      "Despesas Extras": ["Imprevistos", "Serviços", "Outros"],
+      "Equipe": ["Funcionários", "Freelancers"]
     },
     "cards": [
       {
@@ -150,12 +104,7 @@
         "remainingAmount": 7000.0,
         "dueDate": "2026-11-20",
         "status": "partial",
-        "alertSchedule": [
-          "10 dias antes",
-          "7 dias antes",
-          "1 dia antes",
-          "No vencimento (08:30)"
-        ],
+        "alertSchedule": ["10 dias antes", "7 dias antes", "1 dia antes", "No vencimento (08:30)"],
         "notes": "Abatido R$ 3.000,00. Restam R$ 7.000,00 com despertador ativo."
       },
       {
@@ -168,11 +117,7 @@
         "remainingAmount": 285.5,
         "dueDate": "2026-11-18",
         "status": "pending",
-        "alertSchedule": [
-          "7 dias antes",
-          "1 dia antes",
-          "No vencimento (08:30)"
-        ],
+        "alertSchedule": ["7 dias antes", "1 dia antes", "No vencimento (08:30)"],
         "notes": "Capturado via câmera do celular (OCR)."
       },
       {
@@ -185,9 +130,7 @@
         "remainingAmount": 0.0,
         "dueDate": "2026-11-10",
         "status": "paid",
-        "alertSchedule": [
-          "7 dias antes"
-        ],
+        "alertSchedule": ["7 dias antes"],
         "notes": "Quitado integralmente via PIX."
       }
     ],

@@ -5,6 +5,7 @@ import Bills from "./components/Bills.jsx";
 import Cards from "./components/Cards.jsx";
 import Categories from "./components/Categories.jsx";
 import Dashboard from "./components/Dashboard.jsx";
+import Team from "./components/Team.jsx";
 import { uid } from "./lib/format.js";
 
 export default function App() {
@@ -41,6 +42,7 @@ export default function App() {
       ) : null}
       {tab === "bills" ? <Bills openNew={Boolean(options.openNew)} /> : null}
       {tab === "cards" ? <Cards /> : null}
+      {tab === "team" ? <Team /> : null}
       {tab === "categories" ? <Categories /> : null}
     </AppShell>
   );
