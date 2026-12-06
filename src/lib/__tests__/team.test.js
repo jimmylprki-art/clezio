@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import { applyPayment } from "../finance.js";
 import {
   dueRecurringPayments,
+  mergePerson,
   normalizePerson,
   paymentHistory,
   personSummary,
   recurrenceLabel,
+  teamPaymentBill,
   teamTotals,
 } from "../team.js";
+import { applyRecurring, createInitialState, hydrate, normalizeBill } from "../../state/initialState.js";
 
 const bill = (overrides = {}) => ({
   id: "b1",
@@ -189,5 +192,87 @@ describe("personSummary e teamTotals", () => {
     expect(totals.paidInMonth).toBe(1300);
     expect(totals.pendingPeople).toBe(2);
     expect(totals.overdue).toBe(2);
+  });
+});
+
+describe("estado: migração e recorrência", () => {
+  it("estado salvo antes da Equipe ganha categoria, people e payments", () => {
+    const state = hydrate({ categories: { Moradia: ["Luz"] }, bills: [{ totalAmount: 10, paidAmount: 10 }] });
+    expect(state.categories.Equipe).toEqual(["Funcionários", "Freelancers"]);
+    expect(state.categories.Moradia).toEqual(["Luz"]);
+    expect(state.people).toEqual([]);
+    expect(state.bills[0]).toMatchObject({ payments: [], payeeId: null, paymentMethod: null });
+  });
+
+  it("estado novo já vem com Equipe e sem pessoas", () => {
+    const state = createInitialState({ seeded: false });
+    expect(state.categories.Equipe).toBeDefined();
+    expect(state.people).toEqual([]);
+  });
+
+  it("normalizeBill preserva o vínculo com a pessoa e o histórico", () => {
+    const payments = [{ date: "2026-12-05T10:00:00", amount: 5 }];
+    expect(normalizeBill({ payeeId: "p1", paymentMethod: "pix", payments, totalAmount: 10 })).toMatchObject({
+      payeeId: "p1",
+      paymentMethod: "pix",
+      payments,
+    });
+  });
+
+  it("teamPaymentBill monta o pagamento da pessoa", () => {
+    const bia = normalizePerson({ id: "p2", name: "Bia", kind: "freelancer" });
+    expect(teamPaymentBill(bia, { amount: "250,00", dueDate: "2026-12-10", description: "Diária 10/12" })).toEqual({
+      creditor: "Bia",
+      category: "Equipe",
+      subcategory: "Freelancers",
+      totalAmount: 250,
+      dueDate: "2026-12-10",
+      notes: "Diária 10/12",
+      payeeId: "p2",
+      paymentMethod: "pix",
+    });
+  });
+
+  it("applyRecurring cria os pagamentos uma vez só", () => {
+    const now = new Date(2026, 11, 6, 12);
+    const caio = normalizePerson({ id: "p3", name: "Caio", agreedAmount: 150, recurring: true, frequency: "daily", startDate: "2026-12-03" });
+    const state = { ...createInitialState({ seeded: false }), people: [caio] };
+
+    const next = applyRecurring(state, now);
+    expect(next.bills.map((b) => b.dueDate).sort()).toEqual(["2026-12-03", "2026-12-04", "2026-12-07"]);
+    expect(next.bills[0]).toMatchObject({ category: "Equipe", payeeId: "p3", totalAmount: 150, payments: [] });
+    expect(next.people[0].generatedDates).toEqual(["2026-12-03", "2026-12-04", "2026-12-07"]);
+
+    expect(applyRecurring(next, now)).toBe(next);
+  });
+
+  it("pagamento apagado não é recriado", () => {
+    const now = new Date(2026, 11, 6, 12);
+    const caio = normalizePerson({ id: "p3", name: "Caio", agreedAmount: 150, recurring: true, frequency: "daily", startDate: "2026-12-03" });
+    const generated = applyRecurring({ ...createInitialState({ seeded: false }), people: [caio] }, now);
+    const deleted = { ...generated, bills: [] };
+    expect(applyRecurring(deleted, now)).toBe(deleted);
+  });
+});
+
+describe("mergePerson · edição do cadastro", () => {
+  const now = new Date(2026, 11, 6, 12);
+  const old = normalizePerson({ id: "p1", name: "Ana", startDate: "2026-10-01", generatedDates: ["2026-10-05"] });
+
+  it("ligar a recorrência começa a contar de hoje, sem retroativo", () => {
+    const merged = mergePerson(old, { recurring: true, frequency: "daily", agreedAmount: 100 }, now);
+    expect(merged.startDate).toBe("2026-12-06");
+    expect(dueRecurringPayments([merged], now).map((p) => p.dueDate)).toEqual(["2026-12-07"]);
+  });
+
+  it("trocar a frequência também recomeça de hoje", () => {
+    const monthly = normalizePerson({ ...old, recurring: true, frequency: "monthly" });
+    expect(mergePerson(monthly, { frequency: "weekly" }, now).startDate).toBe("2026-12-06");
+  });
+
+  it("editar outros dados mantém início, id e vencimentos gerados", () => {
+    const monthly = normalizePerson({ ...old, recurring: true });
+    const merged = mergePerson(monthly, { id: "outro", phone: "48 99999-0000", generatedDates: [] }, now);
+    expect(merged).toMatchObject({ id: "p1", startDate: "2026-10-01", generatedDates: ["2026-10-05"], phone: "48 99999-0000" });
   });
 });

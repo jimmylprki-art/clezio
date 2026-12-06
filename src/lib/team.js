@@ -183,3 +183,30 @@ export function teamTotals(people, bills, monthKey, now = new Date()) {
   ).length;
   return { ...pendingOf(team, now), paidInMonth: paidInMonthOf(team, monthKey), pendingPeople };
 }
+
+/** Campos do boleto que representa um pagamento à pessoa (sem id). */
+export function teamPaymentBill(person, { amount, dueDate, description }) {
+  return {
+    creditor: person.name,
+    category: TEAM_CATEGORY,
+    subcategory: TEAM_SUBCATEGORIES[person.kind] ?? TEAM_SUBCATEGORIES.employee,
+    totalAmount: round2(Math.max(0, parseMoney(amount) ?? 0)),
+    dueDate,
+    notes: String(description ?? "").trim(),
+    payeeId: person.id,
+    paymentMethod: "pix",
+  };
+}
+
+/**
+ * Aplica a edição do cadastro. Ligar a recorrência ou trocar a frequência
+ * recomeça a contagem de hoje: sem isso, quem foi cadastrado em outubro e
+ * virou "diária" em dezembro ganharia 60 dias de diárias retroativas.
+ */
+export function mergePerson(person, patch, now = new Date()) {
+  const merged = { ...person, ...patch, id: person.id, generatedDates: person.generatedDates, startDate: person.startDate };
+  const turnedOn = !person.recurring && Boolean(merged.recurring);
+  const changed = (merged.frequency ?? "monthly") !== (person.frequency ?? "monthly");
+  if (merged.recurring && (turnedOn || changed)) merged.startDate = toISODay(now);
+  return normalizePerson(merged, now);
+}

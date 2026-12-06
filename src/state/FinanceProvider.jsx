@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { alertsFor, playAlarmTone, showNotification, upcomingAlerts } from "../lib/alarm.js";
 import {
+  applyPayment,
   billRemaining,
   budgetBuckets,
   monthSnapshot,
@@ -20,7 +21,9 @@ import { backend, hasFirebase, loadLocal, migrateLegacy, saveLocal, saveRemote, 
 import { signInWithEmail, signOutUser, signUpWithEmail, watchAuth } from "../lib/auth.js";
 import { FinanceContext } from "./financeContext.js";
 import Auth from "../components/Auth.jsx";
+import { mergePerson, normalizePerson, teamPaymentBill, TEAM_CATEGORY } from "../lib/team.js";
 import {
+  applyRecurring,
   createInitialState,
   hydrate,
   localStamp,
@@ -148,8 +151,9 @@ export function FinanceProvider({ children }) {
     playAlarmTone();
     const [first] = due;
     const amount = brl(billRemaining(first.bill));
+    const isTeam = first.bill.category === TEAM_CATEGORY;
     showNotification(
-      `Boleto: ${first.bill.creditor}`,
+      `${isTeam ? "Pagamento da equipe" : "Boleto"}: ${first.bill.creditor}`,
       `${amount} em aberto — ${first.overdue ? "em atraso" : first.days === 0 ? "vence hoje" : `vence em ${first.days} dias`}.`,
     );
 
@@ -169,7 +173,9 @@ export function FinanceProvider({ children }) {
   useEffect(() => {
     const tick = () => {
       setNow(Date.now());
-      fireDueAlerts();
+      // recorrência antes do alarme: o pagamento criado agora já toca neste tick
+      setState((prev) => applyRecurring(prev, new Date()));
+      setTimeout(fireDueAlerts, 0);
     };
     const interval = setInterval(tick, 30_000);
     const warmup = setTimeout(tick, 900);
@@ -243,11 +249,7 @@ export function FinanceProvider({ children }) {
 
     setState((prev) => ({
       ...prev,
-      bills: prev.bills.map((bill) => {
-        if (bill.id !== id) return bill;
-        const delta = Math.min(value, billRemaining(bill));
-        return { ...bill, paidAmount: round2(Math.min(bill.totalAmount, toNumber(bill.paidAmount) + delta)) };
-      }),
+      bills: prev.bills.map((bill) => (bill.id === id ? applyPayment(bill, value, new Date()) : bill)),
     }));
   }, []);
 
@@ -255,13 +257,52 @@ export function FinanceProvider({ children }) {
     setState((prev) => ({
       ...prev,
       bills: prev.bills.map((bill) =>
-        bill.id === id ? { ...bill, paidAmount: 0, alertsSent: {} } : bill,
+        bill.id === id ? { ...bill, paidAmount: 0, alertsSent: {}, payments: [] } : bill,
       ),
     }));
   }, []);
 
   const removeBill = useCallback((id) => {
     setState((prev) => ({ ...prev, bills: prev.bills.filter((bill) => bill.id !== id) }));
+  }, []);
+
+  /* ---------------------------------------------------------------- equipe */
+
+  const addPerson = useCallback((input) => {
+    const person = normalizePerson({ ...input, id: uid("person") });
+    setState((prev) => applyRecurring({ ...prev, people: [...prev.people, person] }, new Date()));
+    return person.id;
+  }, []);
+
+  const updatePerson = useCallback((id, patch) => {
+    setState((prev) => {
+      const people = prev.people.map((person) =>
+        person.id === id ? mergePerson(person, patch, new Date()) : person,
+      );
+      const renamed = people.find((person) => person.id === id);
+      // Nome novo vale para os pagamentos ainda em aberto; os quitados guardam o nome da época.
+      const bills = prev.bills.map((bill) =>
+        bill.payeeId === id && renamed && toNumber(bill.paidAmount) < toNumber(bill.totalAmount)
+          ? { ...bill, creditor: renamed.name }
+          : bill,
+      );
+      return applyRecurring({ ...prev, people, bills }, new Date());
+    });
+  }, []);
+
+  /** Remove o cadastro; os pagamentos (e o histórico) continuam nos boletos. */
+  const removePerson = useCallback((id) => {
+    setState((prev) => ({ ...prev, people: prev.people.filter((person) => person.id !== id) }));
+  }, []);
+
+  const addTeamPayment = useCallback((personId, input) => {
+    setState((prev) => {
+      const person = prev.people.find((item) => item.id === personId);
+      if (!person) return prev;
+      const bill = normalizeBill({ ...teamPaymentBill(person, input), id: uid("bill"), paidAmount: 0, alertsSent: {} });
+      if (!(bill.totalAmount > 0)) return prev;
+      return { ...prev, bills: [bill, ...prev.bills] };
+    });
   }, []);
 
   const addCard = useCallback((input) => {
@@ -342,8 +383,16 @@ export function FinanceProvider({ children }) {
       signIn,
       signUp,
       signOut,
+      addPerson,
+      updatePerson,
+      removePerson,
+      addTeamPayment,
     }),
     [
+      addPerson,
+      updatePerson,
+      removePerson,
+      addTeamPayment,
       addExpense,
       removeExpense,
       addBill,
@@ -371,6 +420,7 @@ export function FinanceProvider({ children }) {
       cards: state.cards,
       bills: state.bills,
       expenses: state.expenses,
+      people: state.people,
       categoryTree: state.categories,
       activeMonth,
       snapshot,
