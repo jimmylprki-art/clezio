@@ -1,3 +1,4 @@
+/* global crypto, process */
 // Gera a chave do push (VAPID) e imprime em JSON para ir direto ao secret:
 //   node scripts/vapid-key.mjs | npx wrangler secret put VAPID_PRIVATE_JWK
 // Rode uma vez só: trocar a chave desliga os alarmes de quem já ativou.
