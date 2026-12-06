@@ -8,6 +8,7 @@ import {
   PERSON_KINDS,
   PIX_KEY_TYPES,
   WEEKDAYS,
+  isTeamBill,
   paymentHistory,
   personSummary,
   recurrenceLabel,
@@ -15,7 +16,7 @@ import {
 } from "../lib/team.js";
 import { useFinance } from "../state/financeContext.js";
 import { PaymentModal } from "./Bills.jsx";
-import { Badge, Button, Card, EmptyState, Field, IconButton, Input, Modal, Money, Select, Textarea } from "./ui/primitives.jsx";
+import { Badge, Button, EmptyState, Field, Hero, IconButton, Input, Modal, Money, Segmented, Select, Textarea } from "./ui/primitives.jsx";
 
 const STATUS_TONE = { pending: "sky", partial: "warn", paid: "success" };
 const kindLabel = (kind) => PERSON_KINDS.find((k) => k.id === kind)?.label ?? "Funcionário";
@@ -87,6 +88,11 @@ export default function Team() {
 
   const monthKey = currentMonthKey();
   const totals = useMemo(() => teamTotals(people, bills, monthKey), [people, bills, monthKey]);
+  // Contas em aberto de quem saiu do cadastro: continuam no total, então aparecem aqui também.
+  const orphans = useMemo(() => {
+    const ids = new Set(people.map((person) => person.id));
+    return bills.filter((bill) => isTeamBill(bill) && !isBillSettled(bill) && !ids.has(bill.payeeId));
+  }, [people, bills]);
   const sorted = useMemo(
     () =>
       people
@@ -97,41 +103,29 @@ export default function Team() {
 
   return (
     <div className="space-y-4">
-      <Card className="bg-gradient-to-br from-primary-dark to-primary text-white ring-0">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-semibold tracking-[0.18em] text-white/60 uppercase">Equipe e fornecedores · falta pagar</p>
-            <Money value={totals.pending} className="mt-1 block text-3xl font-extrabold" />
-            <p className="text-xs text-white/70">
-              {totals.pendingPeople
-                ? `${totals.pendingPeople} pessoa(s) com Pix pendente${totals.overdue ? ` · ${totals.overdue} em atraso` : ""}`
-                : "Ninguém com pagamento pendente."}
-            </p>
-          </div>
+      <Hero
+        eyebrow="Equipe e fornecedores · falta pagar"
+        value={totals.pending}
+        caption={
+          totals.pendingPeople
+            ? `${totals.pendingPeople} pessoa(s) com Pix pendente${totals.overdue ? ` · ${totals.overdue} em atraso` : ""}`
+            : "Ninguém com pagamento pendente."
+        }
+        action={
           <Button variant="secondary" size="sm" onClick={() => setEditing("new")}>
             <Plus className="size-4" /> Cadastrar
           </Button>
-        </div>
-        <p className="mt-3 rounded-2xl bg-white/10 px-3 py-2 text-[11px] text-white/80">
-          Pago neste mês: <Money value={totals.paidInMonth} className="font-semibold text-white" /> · só registro — o pagamento é feito no app do banco.
-        </p>
-      </Card>
+        }
+        stats={[
+          { label: "Falta pagar", value: totals.pending },
+          { label: "Pago neste mês", value: totals.paidInMonth },
+        ]}
+      />
 
       <SyncBar />
 
       {people.length ? (
-        <div className="flex gap-1 rounded-2xl bg-white p-1 ring-1 ring-primary/5">
-          {FILTERS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => setFilter(option.id)}
-              className={`flex-1 rounded-xl px-3 py-2 text-xs font-semibold transition ${filter === option.id ? "bg-primary text-white" : "text-slate-500 hover:text-primary"}`}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+        <Segmented options={FILTERS} value={filter} onChange={setFilter} />
       ) : null}
 
       {sorted.length === 0 ? (
@@ -164,6 +158,39 @@ export default function Team() {
           ))}
         </ul>
       )}
+
+      {orphans.length ? (
+        <section className="rounded-3xl bg-white p-4 ring-1 ring-primary/5 sm:p-5">
+          <p className="text-[15px] font-bold text-primary-dark">Sem cadastro · ainda em aberto</p>
+          <p className="mt-0.5 mb-3 text-xs text-slate-500">Contas de pessoas removidas que entram no total acima.</p>
+          <div className="space-y-3">
+            {orphans.map((bill) => (
+              <div key={bill.id} className="space-y-1">
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <p className="truncate text-xs font-semibold text-primary-dark">{bill.creditor}</p>
+                  <button
+                    type="button"
+                    className="text-[10px] font-semibold text-slate-400 hover:text-red-600"
+                    onClick={() =>
+                      setConfirmAsk({
+                        title: "Excluir este pagamento?",
+                        message: `${bill.creditor} · ${brl(bill.totalAmount)} sai do histórico.`,
+                        label: "Excluir",
+                        onYes: () => actions.removeBill(bill.id),
+                      })
+                    }
+                  >
+                    excluir
+                  </button>
+                </div>
+                <ul>
+                  <PendingRow bill={bill} person={null} onPay={() => setPayTarget(bill)} onPhoto={setPhotoBill} />
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <PersonFormModal
         key={editing === "new" ? "new" : (editing?.id ?? "closed")}

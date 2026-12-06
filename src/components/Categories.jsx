@@ -9,6 +9,7 @@ import {
   Card,
   EmptyState,
   Field,
+  Hero,
   Input,
   Money,
   ProgressBar,
@@ -27,25 +28,15 @@ export default function Categories() {
 
   return (
     <div className="space-y-4">
-      <Card className="bg-gradient-to-br from-primary-dark to-primary text-white ring-0">
-        <p className="text-[11px] font-semibold tracking-[0.18em] text-white/60 uppercase">
-          {monthLabel(activeMonth)}
-        </p>
-        <Money value={total} className="mt-1 block text-3xl font-extrabold" />
-        <p className="text-xs text-white/70">gasto classificado (compras + boletos pagos)</p>
-
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          {buckets.buckets.map((bucket) => (
-            <div key={bucket.key} className="rounded-2xl bg-white/10 p-2.5">
-              <p className="text-[10px] leading-tight font-semibold text-white/60 uppercase">{bucket.label}</p>
-              <Money value={bucket.amount} className="text-xs font-bold" />
-            </div>
-          ))}
-        </div>
-      </Card>
+      <Hero
+        eyebrow={`Gasto em ${monthLabel(activeMonth)}`}
+        value={total}
+        caption="compras + boletos pagos, por categoria"
+        stats={buckets.buckets.map((bucket) => ({ label: bucket.label, value: bucket.amount }))}
+      />
 
       {subs.length > 0 ? (
-        <Card className="border-0 bg-gradient-to-br from-amber-50 to-amber-100/40 ring-1 ring-amber-200/60">
+        <Card className="bg-amber-50 ring-amber-200/60">
           <SectionHeading icon={Tags} title="Assinaturas detectadas" hint={`${subs.length} cobrança(s) no mês`} />
           <div className="flex items-baseline justify-between">
             <Money value={subsTotal} className="text-2xl font-extrabold text-amber-800" />

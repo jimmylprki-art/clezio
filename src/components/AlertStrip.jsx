@@ -24,21 +24,12 @@ export default function AlertStrip({ onOpenBills }) {
   const hasOverdue = alerts.some((entry) => entry.days < 0);
 
   return (
-    <section className="rounded-3xl border border-amber-200 bg-amber-50/90 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-2">
-          <BellRing className="mt-0.5 size-5 text-amber-600" aria-hidden />
-          <div>
-            <p className="text-sm font-bold text-amber-900">
-              {hasOverdue ? "Tem boleto vencido" : "Alarme de vencimento"}
-            </p>
-            <p className="text-[11px] text-amber-700">
-              {settings.alertsEnabled
-                ? "Avisos em 10, 7 e 1 dia antes e no dia do vencimento — até quitar o saldo."
-                : "Alarmes desligados nas preferências."}
-            </p>
-          </div>
-        </div>
+    <section className="rounded-3xl bg-amber-50 p-4 ring-1 ring-amber-200 sm:p-5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="flex min-w-0 items-center gap-2 text-[15px] font-bold text-amber-900">
+          <BellRing className="size-4 shrink-0 text-amber-600" aria-hidden />
+          <span className="truncate">{hasOverdue ? "Tem boleto vencido" : "Alarme de vencimento"}</span>
+        </p>
         <div className="flex shrink-0 items-center gap-1">
           <Button size="sm" variant="subtle" onClick={playAlarmTone}>
             <Volume2 className="size-3.5" /> Testar
@@ -58,6 +49,11 @@ export default function AlertStrip({ onOpenBills }) {
           ) : null}
         </div>
       </div>
+      <p className="mt-1 text-xs text-amber-700">
+        {settings.alertsEnabled
+          ? "Avisos 10, 7 e 1 dia antes e no vencimento, até quitar o saldo."
+          : "Alarmes desligados nas preferências."}
+      </p>
 
       <ul className="mt-3 space-y-2">
         {visible.map(({ bill, days }) => (

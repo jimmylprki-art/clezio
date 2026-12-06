@@ -250,7 +250,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
                 onClick={() => send(prompt.prompt, prompt.id)}
                 className="rounded-3xl bg-white p-3 text-left text-xs font-semibold text-primary-dark ring-1 ring-primary/5 transition hover:ring-primary/20"
               >
-                <span className="mb-1 block text-[10px] font-bold text-accent-sky uppercase">{prompt.badge}</span>
+                <span className="mb-1 block text-[11px] font-semibold text-accent-sky">{prompt.badge}</span>
                 {prompt.title}
               </button>
             ))}
@@ -348,7 +348,7 @@ function MessageBubble({ message }) {
         {isUser ? message.text : <RichText text={message.text} />}
         {message.sources?.length ? (
           <div className="mt-2 space-y-1 border-t border-primary/10 pt-2">
-            <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">Fontes</p>
+            <p className="text-[11px] font-semibold text-slate-400">Fontes</p>
             {message.sources.slice(0, 3).map((source) => (
               <a
                 key={source.uri}

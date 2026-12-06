@@ -9,7 +9,7 @@ export function Card({ as: Tag = "section", className, children, ...rest }) {
   return (
     <Tag
       className={cx(
-        "rounded-3xl bg-white p-4 shadow-[0_10px_30px_-24px_rgba(15,23,42,0.55)] ring-1 ring-primary/5",
+        "rounded-3xl bg-white p-4 ring-1 ring-primary/5 sm:p-5",
         className,
       )}
       {...rest}
@@ -21,15 +21,67 @@ export function Card({ as: Tag = "section", className, children, ...rest }) {
 
 export function SectionHeading({ icon: Icon, title, action, hint }) {
   return (
-    <div className="mb-3 flex items-end justify-between gap-3">
-      <div>
-        <h2 className="flex items-center gap-2 text-sm font-semibold tracking-wide text-primary-dark uppercase">
-          {Icon ? <Icon className="size-4 text-primary-bright" aria-hidden /> : null}
-          {title}
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <h2 className="flex items-center gap-2 text-[15px] font-bold text-primary-dark">
+          {Icon ? <Icon className="size-4 shrink-0 text-primary-bright" aria-hidden /> : null}
+          <span className="truncate">{title}</span>
         </h2>
-        {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
+        {hint ? <p className="mt-0.5 text-xs text-slate-500">{hint}</p> : null}
       </div>
-      {action}
+      {action ? <div className="shrink-0">{action}</div> : null}
+    </div>
+  );
+}
+
+/**
+ * Cartão de destaque do topo de cada aba: mesmo tamanho, mesma tipografia e
+ * mesmas peças em todas as telas (rótulo, valor, legenda, ação e números).
+ */
+export function Hero({ eyebrow, value, caption, action, stats, children }) {
+  return (
+    <section className="rounded-3xl bg-gradient-to-br from-primary-dark to-primary p-5 text-white">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-white/70 first-letter:uppercase">{eyebrow}</p>
+          <Money value={value} className="mt-1 block text-3xl font-extrabold tracking-tight sm:text-4xl" />
+          {caption ? <p className="mt-1 text-xs text-white/70">{caption}</p> : null}
+        </div>
+        {action ? <div className="shrink-0">{action}</div> : null}
+      </div>
+      {stats?.length ? (
+        <div className={cx("mt-4 grid gap-2", stats.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
+          {stats.map((stat) => (
+            <div key={stat.label} className="flex min-w-0 flex-col justify-between gap-1 rounded-2xl bg-white/10 px-3 py-2.5">
+              <p className="truncate text-[11px] text-white/70">{stat.label}</p>
+              <Money value={stat.value} className="truncate text-sm font-bold sm:text-base" />
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {children}
+    </section>
+  );
+}
+
+/** Abas de filtro numa linha só: iguais no celular, rolam se não couberem. */
+export function Segmented({ options, value, onChange }) {
+  return (
+    <div className="flex gap-1 overflow-x-auto rounded-2xl bg-white p-1 ring-1 ring-primary/5 [scrollbar-width:none]">
+      {options.map((option) => (
+        <button
+          key={option.id}
+          type="button"
+          onClick={() => onChange(option.id)}
+          className={cx(
+            "flex min-w-fit flex-1 items-center justify-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap transition",
+            value === option.id ? "bg-primary text-white" : "text-slate-500 hover:text-primary",
+          )}
+        >
+          {option.label}
+          {option.count !== undefined ? <span className="text-[10px] opacity-70">{option.count}</span> : null}
+        </button>
+      ))}
     </div>
   );
 }
