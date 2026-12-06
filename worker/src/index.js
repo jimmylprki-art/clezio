@@ -19,8 +19,11 @@ const PROVIDERS = {
     id: "groq",
     url: "https://api.groq.com/openai/v1/chat/completions",
     keyEnv: "GROQ_API_KEY",
-    chatModel: (env) => env.GROQ_MODEL || "llama-3.3-70b-versatile",
-    visionModel: (env) => env.GROQ_VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
+    // llama-3.3-70b-versatile e llama-4-scout foram desligados pelo Groq em 2026.
+    chatModel: (env) => env.GROQ_MODEL || "openai/gpt-oss-120b",
+    // Sem modelo de visão padrão no Groq: o OCR usa Gemini/OpenRouter, a não
+    // ser que GROQ_VISION_MODEL seja configurado.
+    visionModel: (env) => env.GROQ_VISION_MODEL || null,
   },
   gemini: {
     id: "gemini",
@@ -136,8 +139,10 @@ async function callProvider(provider, env, body) {
 async function firstAnswer(env, buildBody, parse = (text) => text) {
   for (const provider of providerOrder(env)) {
     if (!env[provider.keyEnv]) continue;
+    const body = buildBody(provider);
+    if (!body.model) continue; // provedor sem modelo para esta tarefa (ex.: visão no Groq)
     try {
-      return { provider: provider.id, value: parse(await callProvider(provider, env, buildBody(provider))) };
+      return { provider: provider.id, value: parse(await callProvider(provider, env, body)) };
     } catch {
       // cota, erro do provedor, timeout ou JSON ilegível: tenta o próximo
     }

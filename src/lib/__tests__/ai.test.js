@@ -210,7 +210,7 @@ describe("extractFromImage · proxy e fallback", () => {
   });
 
   it("tenta a chave direta quando o proxy falha", async () => {
-    const ai = await loadAi({ VITE_AI_PROXY_URL: PROXY, VITE_GROQ_API_KEY: "q" });
+    const ai = await loadAi({ VITE_AI_PROXY_URL: PROXY, VITE_GROQ_API_KEY: "q", VITE_GEMINI_API_KEY: "g" });
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url) => (url === PROXY ? jsonResponse(500, { error: "openrouter_error" }) : chatOk(JSON.stringify(boleto)))),
@@ -219,7 +219,8 @@ describe("extractFromImage · proxy e fallback", () => {
     const parsed = await ai.extractFromImage(file);
 
     expect(parsed.creditor).toBe("Enel");
-    expect(ai.lastProvider().id).toBe("groq");
+    // Groq sem modelo de visão configurado fica de fora do OCR
+    expect(ai.lastProvider().id).toBe("gemini");
   });
 
   it("explica que dá para digitar à mão quando tudo falha", async () => {

@@ -29,6 +29,7 @@ describe("worker · chat", () => {
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe(ORIGIN);
     const [, init] = fetchMock.mock.calls[0];
     expect(init.headers.Authorization).toBe("Bearer g");
+    expect(JSON.parse(init.body).model).toBe("openai/gpt-oss-120b");
     const sent = JSON.parse(init.body);
     expect(sent.messages[0].role).toBe("system");
     expect(sent.messages.at(-1)).toEqual({ role: "user", content: "quanto devo?" });
@@ -64,10 +65,19 @@ describe("worker · chat", () => {
 
 describe("worker · extract (OCR)", () => {
   it("usa só provedores com visão e devolve o JSON lido", async () => {
-    mockFetch(() => chatOk('```json\n{"amount": 187.42, "creditor": "Enel"}\n```'));
+    const fetchMock = mockFetch(() => chatOk('```json\n{"amount": 187.42, "creditor": "Enel"}\n```'));
     const res = await worker.fetch(post({ action: "extract", base64: "QUJD", mimeType: "image/jpeg" }), env());
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ amount: 187.42, creditor: "Enel" });
+    // Groq não tem modelo de visão padrão: o OCR vai direto para o Gemini
+    expect(String(fetchMock.mock.calls[0][0])).toContain("generativelanguage");
+  });
+
+  it("Groq com GROQ_VISION_MODEL configurado também lê imagem", async () => {
+    const fetchMock = mockFetch(() => chatOk('{"amount": 10}'));
+    await worker.fetch(post({ action: "extract", base64: "QUJD" }), env({ GROQ_VISION_MODEL: "modelo-visao" }));
+    expect(String(fetchMock.mock.calls[0][0])).toContain("groq");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).model).toBe("modelo-visao");
   });
 
   it("sem imagem → 400", async () => {

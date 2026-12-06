@@ -13,9 +13,10 @@ const DEFAULT_PROVIDERS = [
     id: 'groq',
     label: 'Groq',
     baseURL: 'https://api.groq.com/openai/v1',
-    chatModel: import.meta.env.VITE_GROQ_MODEL || 'llama-3.3-70b-versatile',
-    visionModel: import.meta.env.VITE_GROQ_VISION_MODEL || 'meta-llama/llama-4-scout-17b-16e-instruct',
-    vision: true,
+    // llama-3.3-70b-versatile e llama-4-scout foram desligados pelo Groq em 2026.
+    chatModel: import.meta.env.VITE_GROQ_MODEL || 'openai/gpt-oss-120b',
+    visionModel: import.meta.env.VITE_GROQ_VISION_MODEL || null,
+    vision: Boolean(import.meta.env.VITE_GROQ_VISION_MODEL),
     apiKeyEnv: 'VITE_GROQ_API_KEY',
   },
   {
