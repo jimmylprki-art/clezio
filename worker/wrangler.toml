@@ -1,0 +1,16 @@
+# Clézio · proxy de IA gratuito (Cloudflare Workers, plano grátis)
+# Publicar: npx wrangler deploy   (dentro desta pasta)
+name = "clezio-ia"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Ordem de tentativa. Provedor sem chave é pulado.
+AI_PROVIDERS = "groq,gemini,openrouter"
+# Origens extras além de https://jimmylprki-art.github.io e localhost (separadas por vírgula).
+ALLOWED_ORIGINS = ""
+
+# Chaves: NUNCA aqui. Use secrets:
+#   npx wrangler secret put GROQ_API_KEY
+#   npx wrangler secret put GEMINI_API_KEY
+#   npx wrangler secret put OPENROUTER_API_KEY
