@@ -83,6 +83,7 @@ export default function Team() {
   const [payTarget, setPayTarget] = useState(null);
   const [filter, setFilter] = useState("all");
   const [photoBill, setPhotoBill] = useState(null);
+  const [confirmAsk, setConfirmAsk] = useState(null); // { title, message, label, onYes }
 
   const monthKey = currentMonthKey();
   const totals = useMemo(() => teamTotals(people, bills, monthKey), [people, bills, monthKey]);
@@ -157,6 +158,7 @@ export default function Team() {
               onEdit={() => setEditing(person)}
               onPay={setPayTarget}
               onPhoto={setPhotoBill}
+              onConfirm={setConfirmAsk}
               actions={actions}
             />
           ))}
@@ -185,11 +187,33 @@ export default function Team() {
         onClose={() => setPayTarget(null)}
       />
       <PhotoModal key={photoBill?.id ?? "none-photo"} bill={photoBill} onClose={() => setPhotoBill(null)} />
+      <Modal
+        open={Boolean(confirmAsk)}
+        title={confirmAsk?.title ?? ""}
+        description={confirmAsk?.message ?? ""}
+        onClose={() => setConfirmAsk(null)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmAsk(null)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                confirmAsk?.onYes();
+                setConfirmAsk(null);
+              }}
+            >
+              {confirmAsk?.label ?? "Confirmar"}
+            </Button>
+          </>
+        }
+      />
     </div>
   );
 }
 
-function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, onPhoto, actions }) {
+function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, onPhoto, onConfirm, actions }) {
   const summary = useMemo(() => personSummary(person, bills, monthKey), [person, bills, monthKey]);
   const recurrence = recurrenceLabel(person);
   const pending = summary.bills.filter((bill) => !isBillSettled(bill));
@@ -249,7 +273,7 @@ function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, on
             </section>
           ) : null}
 
-          <History bills={summary.bills} person={person} onReopen={actions.reopenBill} onDelete={actions.removeBill} onPhoto={onPhoto} />
+          <History bills={summary.bills} person={person} onReopen={actions.reopenBill} onDelete={actions.removeBill} onPhoto={onPhoto} onConfirm={onConfirm} />
 
           <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
             <Button size="sm" variant="secondary" onClick={onEdit}>
@@ -258,11 +282,14 @@ function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, on
             <IconButton
               label="Remover pessoa"
               className="size-9 hover:bg-red-50 hover:text-red-600"
-              onClick={() => {
-                if (window.confirm(`Remover ${person.name}? O histórico de pagamentos continua guardado em Boletos.`)) {
-                  actions.removePerson(person.id);
-                }
-              }}
+              onClick={() =>
+                onConfirm({
+                  title: `Remover ${person.name}?`,
+                  message: "O histórico de pagamentos continua guardado em Boletos.",
+                  label: "Remover",
+                  onYes: () => actions.removePerson(person.id),
+                })
+              }
             >
               <Trash2 className="size-4" />
             </IconButton>
@@ -389,7 +416,7 @@ function PhotoModal({ bill, onClose }) {
   );
 }
 
-function History({ bills, person, onReopen, onDelete, onPhoto }) {
+function History({ bills, person, onReopen, onDelete, onPhoto, onConfirm }) {
   if (!bills.length) {
     return <p className="text-[11px] text-slate-400">Nenhum pagamento registrado ainda.</p>;
   }
@@ -427,9 +454,14 @@ function History({ bills, person, onReopen, onDelete, onPhoto }) {
                   <button
                     type="button"
                     className="text-[10px] font-semibold text-slate-400 hover:text-primary"
-                    onClick={() => {
-                      if (window.confirm("Desfazer as baixas deste pagamento? O histórico de Pix registrados dele será apagado.")) onReopen(bill.id);
-                    }}
+                    onClick={() =>
+                      onConfirm({
+                        title: "Desfazer as baixas?",
+                        message: "O pagamento volta para \"falta pagar\" e os Pix registrados dele são apagados.",
+                        label: "Desfazer",
+                        onYes: () => onReopen(bill.id),
+                      })
+                    }
                   >
                     desfazer baixas
                   </button>
@@ -437,9 +469,14 @@ function History({ bills, person, onReopen, onDelete, onPhoto }) {
                 <button
                   type="button"
                   className="text-[10px] font-semibold text-slate-400 hover:text-red-600"
-                  onClick={() => {
-                    if (window.confirm("Excluir este pagamento do histórico?")) onDelete(bill.id);
-                  }}
+                  onClick={() =>
+                    onConfirm({
+                      title: "Excluir este pagamento?",
+                      message: `${bill.creditor} · ${brl(bill.totalAmount)} sai do histórico.`,
+                      label: "Excluir",
+                      onYes: () => onDelete(bill.id),
+                    })
+                  }
                 >
                   excluir
                 </button>
