@@ -100,7 +100,7 @@ export default function Bills({ openNew = false }) {
         ) : null}
       </Card>
 
-      <div className="flex gap-1 overflow-x-auto rounded-2xl bg-white p-1 ring-1 ring-primary/5">
+      <div className="flex flex-wrap gap-1 rounded-2xl bg-white p-1 ring-1 ring-primary/5">
         {FILTERS.map((option) => (
           <button
             key={option.id}
@@ -186,7 +186,7 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
         </div>
         <div className="text-right">
           <Money value={remaining > 0 ? remaining : bill.totalAmount} className="block text-base font-extrabold text-primary-dark" />
-          <p className={`text-[10px] font-semibold ${days < 0 ? "text-red-600" : days <= 3 ? "text-amber-600" : "text-slate-400"}`}>
+          <p className={`text-[10px] font-semibold whitespace-nowrap ${days < 0 ? "text-red-600" : days <= 3 ? "text-amber-600" : "text-slate-400"}`}>
             {isBillSettled(bill) ? "quitado" : dueLabel(bill.dueDate)}
           </p>
         </div>

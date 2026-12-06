@@ -17,6 +17,7 @@ import { CATEGORY_NAMES, manifesto } from "../lib/finance.js";
 import { brl, parseMoney, todayISO, uid } from "../lib/format.js";
 import { extractFromImage, isAiEnabled, askSecretary, providerLabel } from "../lib/ai.js";
 import { contextAsText } from "../lib/context.js";
+import { parseMarkdown } from "../lib/miniMarkdown.js";
 import { localAnswer, parseEntry } from "../lib/localAdvisor.js";
 import { useFinance } from "../state/financeContext.js";
 import { Badge, Button, Card, Field, IconButton, Input, Money, Select, Textarea } from "./ui/primitives.jsx";
@@ -261,7 +262,8 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
             <Loader2 className="size-4 animate-spin" /> pensando…
           </div>
         ) : null}
-        <div ref={bottomRef} />
+        {/* margem de rolagem: a última mensagem para acima do campo de texto e da barra de abas */}
+        <div ref={bottomRef} className="scroll-mb-56" />
       </div>
 
       {draft ? (
@@ -311,7 +313,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
                 send(input);
               }
             }}
-            className="max-h-28 min-h-11 flex-1 border-0 py-2.5 focus:ring-0"
+            className="max-h-28 min-h-11! flex-1 resize-none border-0 py-2.5 focus:ring-0"
           />
 
           <Button onClick={() => send(input)} disabled={!input.trim() || busy} className="size-11 rounded-2xl p-0">
@@ -335,7 +337,7 @@ function MessageBubble({ message }) {
         {isUser ? <User className="size-4" /> : <Bot className="size-4" />}
       </span>
       <div
-        className={`max-w-[85%] rounded-3xl px-4 py-3 text-sm leading-relaxed whitespace-pre-line ${
+        className={`max-w-[85%] min-w-0 rounded-3xl px-4 py-3 text-sm leading-relaxed break-words ${isUser ? "whitespace-pre-line" : ""} ${
           isUser
             ? "rounded-tr-md bg-primary text-white"
             : message.isError
@@ -343,7 +345,7 @@ function MessageBubble({ message }) {
               : "rounded-tl-md bg-white text-ink ring-1 ring-primary/5"
         }`}
       >
-        {message.text}
+        {isUser ? message.text : <RichText text={message.text} />}
         {message.sources?.length ? (
           <div className="mt-2 space-y-1 border-t border-primary/10 pt-2">
             <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">Fontes</p>
@@ -361,6 +363,66 @@ function MessageBubble({ message }) {
           </div>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** Inline do miniMarkdown → elementos React (sem HTML cru). */
+function Inline({ parts }) {
+  return parts.map((part, index) => {
+    if (part.type === "bold") return <strong key={index} className="font-semibold">{part.text}</strong>;
+    if (part.type === "italic") return <em key={index}>{part.text}</em>;
+    if (part.type === "code") {
+      return (
+        <code key={index} className="rounded bg-slate-100 px-1 py-0.5 text-[0.85em]">
+          {part.text}
+        </code>
+      );
+    }
+    return <span key={index}>{part.text}</span>;
+  });
+}
+
+/** Resposta da IA com negrito, listas e títulos. */
+function RichText({ text }) {
+  const blocks = parseMarkdown(text);
+  return (
+    <div className="space-y-2">
+      {blocks.map((block, index) => {
+        if (block.type === "heading") {
+          return (
+            <p key={index} className="font-bold text-primary-dark">
+              <Inline parts={block.inline} />
+            </p>
+          );
+        }
+        if (block.type === "list") {
+          const List = block.ordered ? "ol" : "ul";
+          return (
+            <List
+              key={index}
+              start={block.ordered ? block.start : undefined}
+              className={`space-y-1 pl-5 ${block.ordered ? "list-decimal" : "list-disc"} marker:text-primary/50`}
+            >
+              {block.items.map((item, itemIndex) => (
+                <li key={itemIndex}>
+                  <Inline parts={item} />
+                </li>
+              ))}
+            </List>
+          );
+        }
+        return (
+          <p key={index}>
+            {block.lines.map((line, lineIndex) => (
+              <span key={lineIndex}>
+                {lineIndex ? <br /> : null}
+                <Inline parts={line} />
+              </span>
+            ))}
+          </p>
+        );
+      })}
     </div>
   );
 }

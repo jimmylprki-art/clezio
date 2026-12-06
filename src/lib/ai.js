@@ -48,7 +48,7 @@ const proxyUrl =
   import.meta.env.VITE_GEMINI_PROXY_URL ||
   ''
 export const usesProxy = Boolean(proxyUrl)
-const PROXY_PROVIDER = { id: 'proxy', label: 'Servidor', chatModel: 'proxy' }
+const PROXY_PROVIDER = { id: 'proxy', label: 'IA online · servidor', chatModel: 'proxy' }
 
 const hasAnyKey = PROVIDERS.some(p => import.meta.env[p.apiKeyEnv])
 export const isAiEnabled = Boolean(hasAnyKey || proxyUrl)
@@ -59,8 +59,15 @@ export const MODEL = PROVIDERS[0]?.chatModel || 'gemini-3.8-flash'
 const RETRYABLE_STATUS = [401, 402, 403, 404, 429, 500, 502, 503, 504]
 
 let lastUsedProvider = null
+const PROVIDER_NAMES = { groq: 'Groq', gemini: 'Gemini', openrouter: 'OpenRouter' }
+
+/** Texto curto para o cabeçalho do chat: quem respondeu, ou quem vai responder. */
 export function providerLabel() {
-  return lastUsedProvider ? `${lastUsedProvider.label} · ${lastUsedProvider.chatModel}` : 'Modo local · sem chave'
+  if (lastUsedProvider?.id === 'proxy') return lastUsedProvider.label
+  if (lastUsedProvider) return `${lastUsedProvider.label} · ${lastUsedProvider.chatModel}`
+  if (usesProxy) return 'IA online · servidor'
+  const ready = PROVIDERS.find(p => import.meta.env[p.apiKeyEnv])
+  return ready ? `${ready.label} · pronto` : 'Modo local · sem chave'
 }
 export function lastProvider() { return lastUsedProvider }
 
@@ -301,7 +308,7 @@ async function tryProxy(history, message, contextText) {
   })
   if (!res.ok) throw { status: res.status }
   const data = await res.json()
-  return { text: data.text || '', sources: data.sources || [] }
+  return { text: data.text || '', sources: data.sources || [], via: data.provider || null }
 }
 
 const LOCAL_PREFIX = 'Não consegui falar com a IA agora. Respondo com os seus dados:\n\n'
@@ -330,11 +337,14 @@ export async function askSecretary({ history = [], message, contextText, localFa
 
   if (usesProxy) {
     try {
-      const answer = await tryProxy(history, message, contextText)
+      const { via, ...answer } = await tryProxy(history, message, contextText)
       if (answer.text) {
-        lastUsedProvider = PROXY_PROVIDER
-        setCachedAnswer(message, contextText, answer, PROXY_PROVIDER)
-        return { ...answer, provider: PROXY_PROVIDER }
+        const provider = via
+          ? { ...PROXY_PROVIDER, label: `${PROVIDER_NAMES[via] ?? via} · via servidor` }
+          : PROXY_PROVIDER
+        lastUsedProvider = provider
+        setCachedAnswer(message, contextText, answer, provider)
+        return { ...answer, provider }
       }
     } catch {
       // proxy fora do ar, timeout ou resposta inválida: segue a cadeia

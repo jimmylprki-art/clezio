@@ -37,7 +37,7 @@ export default function Categories() {
         <div className="mt-3 grid grid-cols-3 gap-2">
           {buckets.buckets.map((bucket) => (
             <div key={bucket.key} className="rounded-2xl bg-white/10 p-2.5">
-              <p className="truncate text-[10px] font-semibold text-white/60 uppercase">{bucket.label}</p>
+              <p className="text-[10px] leading-tight font-semibold text-white/60 uppercase">{bucket.label}</p>
               <Money value={bucket.amount} className="text-xs font-bold" />
             </div>
           ))}

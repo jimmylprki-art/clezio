@@ -74,8 +74,8 @@ export default function AppShell({ tab, onTabChange, children }) {
 
   return (
     <div className={cx("min-h-dvh bg-surface", settings.privacyMode && "privacy-on")}>
-      <header className="sticky top-0 z-30 border-b border-primary/5 bg-surface/85 backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 py-3">
+      <header className="sticky top-0 z-30 border-b border-primary/5 bg-surface/95 backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-4 py-2.5 sm:gap-3 sm:py-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <span className="grid size-10 place-items-center rounded-2xl bg-primary text-white shadow-sm">
