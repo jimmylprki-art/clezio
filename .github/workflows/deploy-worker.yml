@@ -1,0 +1,42 @@
+name: Deploy Worker (Cloudflare)
+
+# Publica o servidor (worker/) sozinho quando ele muda no main — o mesmo que
+# rodar "npx wrangler deploy" na pasta worker.
+# Precisa dos secrets CLOUDFLARE_API_TOKEN (modelo "Edit Cloudflare Workers")
+# e CLOUDFLARE_ACCOUNT_ID.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "worker/**"
+      - "src/lib/format.js"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Publicar o Worker
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::Sem CLOUDFLARE_API_TOKEN: rode 'npx wrangler deploy' na pasta worker."
+            exit 0
+          fi
+          npx --yes wrangler@4 deploy
