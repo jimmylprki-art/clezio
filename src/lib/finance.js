@@ -102,7 +102,16 @@ export function applyPayment(bill, amount, date = new Date()) {
   return {
     ...bill,
     paidAmount: round2(Math.min(billTotal(bill), billPaid(bill) + value)),
-    payments: [...(Array.isArray(bill.payments) ? bill.payments : []), { date: stamp, amount: round2(value) }],
+    // Boleto com baixa anterior ao histórico: o valor já pago entra sem data,
+    // para o histórico continuar somando o total pago.
+    payments: [
+      ...(Array.isArray(bill.payments) && bill.payments.length
+        ? bill.payments
+        : billPaid(bill) > 0
+          ? [{ date: null, amount: round2(billPaid(bill)) }]
+          : []),
+      { date: stamp, amount: round2(value) },
+    ],
   };
 }
 

@@ -21,7 +21,7 @@ import { backend, hasFirebase, loadLocal, migrateLegacy, saveLocal, saveRemote, 
 import { signInWithEmail, signOutUser, signUpWithEmail, watchAuth } from "../lib/auth.js";
 import { FinanceContext } from "./financeContext.js";
 import Auth from "../components/Auth.jsx";
-import { mergePerson, normalizePerson, teamPaymentBill, TEAM_CATEGORY } from "../lib/team.js";
+import { mergePerson, normalizePerson, pruneFutureAutoPayments, ruleChanged, teamPaymentBill, TEAM_CATEGORY } from "../lib/team.js";
 import {
   applyRecurring,
   createInitialState,
@@ -276,12 +276,19 @@ export function FinanceProvider({ children }) {
 
   const updatePerson = useCallback((id, patch) => {
     setState((prev) => {
-      const people = prev.people.map((person) =>
-        person.id === id ? mergePerson(person, patch, new Date()) : person,
-      );
+      const now = new Date();
+      const before = prev.people.find((person) => person.id === id);
+      const people = prev.people.map((person) => (person.id === id ? mergePerson(person, patch, now) : person));
       const renamed = people.find((person) => person.id === id);
+      // Regra mudou ou recorrência pausada: tira os automáticos futuros ainda
+      // não pagos, para não tocar alarme do dia antigo nem duplicar o período.
+      const stopped = before && renamed && (!renamed.recurring || !renamed.active);
+      const prevBills =
+        before && renamed && (stopped || ruleChanged(before, renamed))
+          ? pruneFutureAutoPayments(prev.bills, id, now)
+          : prev.bills;
       // Nome novo vale para os pagamentos ainda em aberto; os quitados guardam o nome da época.
-      const bills = prev.bills.map((bill) =>
+      const bills = prevBills.map((bill) =>
         bill.payeeId === id && renamed && toNumber(bill.paidAmount) < toNumber(bill.totalAmount)
           ? { ...bill, creditor: renamed.name }
           : bill,

@@ -259,7 +259,13 @@ function History({ bills, onReopen, onDelete }) {
               ) : null}
               <div className="mt-1 flex justify-end gap-1">
                 {status === "pending" ? null : (
-                  <button type="button" className="text-[10px] font-semibold text-slate-400 hover:text-primary" onClick={() => onReopen(bill.id)}>
+                  <button
+                    type="button"
+                    className="text-[10px] font-semibold text-slate-400 hover:text-primary"
+                    onClick={() => {
+                      if (window.confirm("Desfazer as baixas deste pagamento? O histórico de Pix registrados dele será apagado.")) onReopen(bill.id);
+                    }}
+                  >
                     desfazer baixas
                   </button>
                 )}
@@ -345,7 +351,9 @@ function PersonFormModal({ person, open, onClose, onSave }) {
     update({ weekdays: form.weekdays.includes(day) ? form.weekdays.filter((d) => d !== day) : [...form.weekdays, day].sort() });
 
   const amount = parseMoney(form.agreedAmount) ?? 0;
-  const recurringInvalid = form.recurring && (!(amount > 0) || (form.frequency === "daily" && form.weekdays.length === 0));
+  const dayInvalid = form.frequency === "monthly" && !(Number(form.paymentDay) >= 1 && Number(form.paymentDay) <= 31 && Number.isInteger(Number(form.paymentDay)));
+  const recurringInvalid =
+    form.recurring && (!(amount > 0) || (form.frequency === "daily" && form.weekdays.length === 0) || dayInvalid);
   const canSave = form.name.trim() && !recurringInvalid;
 
   const submit = (event) => {
@@ -474,11 +482,15 @@ function PersonFormModal({ person, open, onClose, onSave }) {
                 </div>
               ) : null}
               <p className="text-[11px] text-slate-500">
-                O app cria cada pagamento sozinho a partir de hoje e toca o alarme até você registrar o Pix como pago.
+                O app cria cada pagamento sozinho a partir de hoje e toca o alarme até você registrar o Pix como pago. Mudar o dia ou pausar remove os próximos pagamentos automáticos ainda não pagos.
               </p>
               {recurringInvalid ? (
                 <p className="text-[11px] font-semibold text-red-600">
-                  {amount > 0 ? "Marque pelo menos um dia trabalhado." : "Informe o valor combinado para a recorrência."}
+                  {!(amount > 0)
+                    ? "Informe o valor combinado para a recorrência."
+                    : dayInvalid
+                      ? "O dia do pagamento vai de 1 a 31."
+                      : "Marque pelo menos um dia trabalhado."}
                 </p>
               ) : null}
             </>
