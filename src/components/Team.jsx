@@ -1,0 +1,511 @@
+import { useMemo, useState } from "react";
+import { BellRing, CheckCircle2, ChevronDown, ChevronUp, Pencil, Plus, Repeat, Trash2, UserRound, Users, Wallet } from "lucide-react";
+import { BILL_STATUS_LABELS, billRemaining, billStatus, isBillSettled } from "../lib/finance.js";
+import { brl, currentMonthKey, dayLabel, dueLabel, daysUntil, parseMoney, todayISO } from "../lib/format.js";
+import {
+  FREQUENCIES,
+  PERSON_KINDS,
+  PIX_KEY_TYPES,
+  WEEKDAYS,
+  paymentHistory,
+  personSummary,
+  recurrenceLabel,
+  teamTotals,
+} from "../lib/team.js";
+import { useFinance } from "../state/financeContext.js";
+import { PaymentModal } from "./Bills.jsx";
+import { Badge, Button, Card, EmptyState, Field, IconButton, Input, Modal, Money, Select, Textarea } from "./ui/primitives.jsx";
+
+const STATUS_TONE = { pending: "sky", partial: "warn", paid: "success" };
+const kindLabel = (kind) => PERSON_KINDS.find((k) => k.id === kind)?.label ?? "Funcionário";
+const pixLabel = (type) => PIX_KEY_TYPES.find((t) => t.id === type)?.label ?? "Pix";
+
+/** "2026-12-05T10:00:00" → "05/12/2026 às 10:00" */
+function stampLabel(stamp) {
+  if (!stamp) return "antes do histórico";
+  const [day, time = ""] = String(stamp).split("T");
+  const [y, m, d] = day.split("-");
+  return `${d}/${m}/${y}${time ? ` às ${time.slice(0, 5)}` : ""}`;
+}
+
+export default function Team() {
+  const { people, bills, actions } = useFinance();
+  const [editing, setEditing] = useState(null); // null | "new" | person
+  const [openId, setOpenId] = useState(null);
+  const [payTarget, setPayTarget] = useState(null);
+
+  const monthKey = currentMonthKey();
+  const totals = useMemo(() => teamTotals(people, bills, monthKey), [people, bills, monthKey]);
+  const sorted = useMemo(
+    () => [...people].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "pt-BR")),
+    [people],
+  );
+
+  return (
+    <div className="space-y-4">
+      <Card className="bg-gradient-to-br from-primary-dark to-primary text-white ring-0">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold tracking-[0.18em] text-white/60 uppercase">Equipe · falta pagar</p>
+            <Money value={totals.pending} className="mt-1 block text-3xl font-extrabold" />
+            <p className="text-xs text-white/70">
+              {totals.pendingPeople
+                ? `${totals.pendingPeople} pessoa(s) com Pix pendente${totals.overdue ? ` · ${totals.overdue} em atraso` : ""}`
+                : "Ninguém com pagamento pendente."}
+            </p>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => setEditing("new")}>
+            <Plus className="size-4" /> Pessoa
+          </Button>
+        </div>
+        <p className="mt-3 rounded-2xl bg-white/10 px-3 py-2 text-[11px] text-white/80">
+          Pago neste mês: <Money value={totals.paidInMonth} className="font-semibold text-white" /> · só registro — o Pix é feito no app do banco.
+        </p>
+      </Card>
+
+      {sorted.length === 0 ? (
+        <EmptyState
+          icon={Users}
+          title="Nenhuma pessoa cadastrada"
+          description="Cadastre funcionários e freelancers com a chave Pix para registrar pagamentos e receber alarme do que falta pagar."
+          action={
+            <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
+              <Plus className="size-4" /> Adicionar pessoa
+            </Button>
+          }
+        />
+      ) : (
+        <ul className="space-y-2">
+          {sorted.map((person) => (
+            <PersonCard
+              key={person.id}
+              person={person}
+              bills={bills}
+              monthKey={monthKey}
+              open={openId === person.id}
+              onToggle={() => setOpenId((current) => (current === person.id ? null : person.id))}
+              onEdit={() => setEditing(person)}
+              onPay={setPayTarget}
+              actions={actions}
+            />
+          ))}
+        </ul>
+      )}
+
+      <PersonFormModal
+        key={editing === "new" ? "new" : (editing?.id ?? "closed")}
+        person={editing === "new" ? null : editing}
+        open={Boolean(editing)}
+        onClose={() => setEditing(null)}
+        onSave={(data) => {
+          if (editing === "new") {
+            const id = actions.addPerson(data);
+            setOpenId(id);
+          } else {
+            actions.updatePerson(editing.id, data);
+          }
+          setEditing(null);
+        }}
+      />
+      <PaymentModal
+        key={payTarget?.id ?? "none"}
+        bill={payTarget}
+        title="Registrar Pix pago"
+        onClose={() => setPayTarget(null)}
+      />
+    </div>
+  );
+}
+
+function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, actions }) {
+  const summary = useMemo(() => personSummary(person, bills, monthKey), [person, bills, monthKey]);
+  const recurrence = recurrenceLabel(person);
+  const pending = summary.bills.filter((bill) => !isBillSettled(bill));
+
+  return (
+    <li className="rounded-3xl bg-white p-4 ring-1 ring-primary/5">
+      <button type="button" onClick={onToggle} className="flex w-full items-start justify-between gap-3 text-left" aria-expanded={open}>
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
+            <UserRound className="size-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="truncate text-sm font-bold text-primary-dark">{person.name}</p>
+              <Badge tone={person.kind === "freelancer" ? "sky" : "primary"}>{kindLabel(person.kind)}</Badge>
+              {person.active ? null : <Badge>inativo</Badge>}
+            </div>
+            <p className="mt-0.5 truncate text-[11px] text-slate-500">
+              {[person.role, person.pixKey ? `Pix ${pixLabel(person.pixKeyType)}: ${person.pixKey}` : "sem chave Pix"].filter(Boolean).join(" · ")}
+            </p>
+            {recurrence ? (
+              <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700">
+                <Repeat className="size-3" /> {recurrence} · {brl(person.agreedAmount)}
+              </p>
+            ) : null}
+          </div>
+        </div>
+        <div className="shrink-0 text-right">
+          <Money value={summary.pending} className={`block text-base font-extrabold ${summary.pending > 0 ? "text-primary-dark" : "text-emerald-600"}`} />
+          <p className={`text-[10px] font-semibold ${summary.overdue ? "text-red-600" : "text-slate-400"}`}>
+            {summary.overdue ? `${summary.overdue} em atraso` : summary.pending > 0 ? "falta pagar" : "em dia"}
+          </p>
+          {open ? <ChevronUp className="ml-auto mt-1 size-4 text-slate-400" /> : <ChevronDown className="ml-auto mt-1 size-4 text-slate-400" />}
+        </div>
+      </button>
+
+      {open ? (
+        <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <Info label="Falta pagar" value={brl(summary.pending)} />
+            <Info label="Pago no mês" value={brl(summary.paidInMonth)} />
+            {person.document ? <Info label="CPF/CNPJ" value={person.document} /> : null}
+            {person.phone ? <Info label="Telefone" value={person.phone} /> : null}
+          </div>
+          {person.notes ? <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-500">{person.notes}</p> : null}
+
+          <NewPaymentForm person={person} onAdd={(input) => actions.addTeamPayment(person.id, input)} />
+
+          {pending.length ? (
+            <section>
+              <p className="mb-2 text-xs font-bold text-primary-dark">Falta pagar</p>
+              <ul className="space-y-2">
+                {pending.map((bill) => (
+                  <PendingRow key={bill.id} bill={bill} onPay={() => onPay(bill)} />
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <History bills={summary.bills} onReopen={actions.reopenBill} onDelete={actions.removeBill} />
+
+          <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+            <Button size="sm" variant="secondary" onClick={onEdit}>
+              <Pencil className="size-4" /> Editar cadastro
+            </Button>
+            <IconButton
+              label="Remover pessoa"
+              className="size-9 hover:bg-red-50 hover:text-red-600"
+              onClick={() => {
+                if (window.confirm(`Remover ${person.name}? O histórico de pagamentos continua guardado em Boletos.`)) {
+                  actions.removePerson(person.id);
+                }
+              }}
+            >
+              <Trash2 className="size-4" />
+            </IconButton>
+          </div>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function Info({ label, value }) {
+  return (
+    <div className="rounded-2xl bg-slate-50 px-3 py-2">
+      <p className="text-[10px] font-semibold text-slate-400 uppercase">{label}</p>
+      <p className="truncate font-semibold text-slate-700">{value}</p>
+    </div>
+  );
+}
+
+function PendingRow({ bill, onPay }) {
+  const days = daysUntil(bill.dueDate);
+  return (
+    <li className="flex items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3 py-2">
+      <div className="min-w-0">
+        <p className="truncate text-xs font-semibold text-slate-700">{bill.notes || "Pagamento"}</p>
+        <p className={`inline-flex items-center gap-1 text-[10px] font-semibold ${days < 0 ? "text-red-600" : days <= 3 ? "text-amber-600" : "text-slate-400"}`}>
+          <BellRing className="size-3" /> {dueLabel(bill.dueDate)} · {brl(billRemaining(bill))}
+        </p>
+      </div>
+      <Button size="sm" variant="success" onClick={onPay}>
+        <CheckCircle2 className="size-4" /> Pix pago
+      </Button>
+    </li>
+  );
+}
+
+function History({ bills, onReopen, onDelete }) {
+  if (!bills.length) {
+    return <p className="text-[11px] text-slate-400">Nenhum pagamento registrado ainda.</p>;
+  }
+  return (
+    <section>
+      <p className="mb-2 text-xs font-bold text-primary-dark">Histórico</p>
+      <ul className="space-y-2">
+        {bills.map((bill) => {
+          const status = billStatus(bill);
+          const history = paymentHistory(bill);
+          return (
+            <li key={bill.id} className="rounded-2xl ring-1 ring-slate-100 px-3 py-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-slate-700">{bill.notes || "Pagamento"}</p>
+                  <p className="text-[10px] text-slate-400">vence {dayLabel(bill.dueDate)} · {brl(bill.totalAmount)}</p>
+                </div>
+                <Badge tone={STATUS_TONE[status]}>{BILL_STATUS_LABELS[status]}</Badge>
+              </div>
+              {history.length ? (
+                <ul className="mt-1 space-y-0.5">
+                  {history.map((payment, index) => (
+                    <li key={index} className="flex justify-between text-[11px] text-emerald-700">
+                      <span>Pix registrado {stampLabel(payment.date)}</span>
+                      <span className="font-semibold">{brl(payment.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <div className="mt-1 flex justify-end gap-1">
+                {status === "pending" ? null : (
+                  <button
+                    type="button"
+                    className="text-[10px] font-semibold text-slate-400 hover:text-primary"
+                    onClick={() => {
+                      if (window.confirm("Desfazer as baixas deste pagamento? O histórico de Pix registrados dele será apagado.")) onReopen(bill.id);
+                    }}
+                  >
+                    desfazer baixas
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="text-[10px] font-semibold text-slate-400 hover:text-red-600"
+                  onClick={() => {
+                    if (window.confirm("Excluir este pagamento do histórico?")) onDelete(bill.id);
+                  }}
+                >
+                  excluir
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function NewPaymentForm({ person, onAdd }) {
+  const [amount, setAmount] = useState(() => (person.agreedAmount ? String(person.agreedAmount).replace(".", ",") : ""));
+  const [dueDate, setDueDate] = useState(() => todayISO());
+  const [description, setDescription] = useState("");
+  const value = parseMoney(amount) ?? 0;
+
+  return (
+    <form
+      className="space-y-2 rounded-2xl bg-primary/5 p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!(value > 0)) return;
+        onAdd({ amount: value, dueDate, description: description.trim() || (person.kind === "freelancer" ? "Serviço" : "Pagamento") });
+        setDescription("");
+      }}
+    >
+      <p className="text-xs font-bold text-primary-dark">Novo pagamento</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Valor (R$)">
+          <Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+        </Field>
+        <Field label="Vencimento">
+          <Input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
+        </Field>
+      </div>
+      <Field label="Descrição">
+        <Input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Salário dezembro, Diária 05/12…" />
+      </Field>
+      <Button type="submit" size="sm" disabled={!(value > 0)} className="w-full">
+        <Wallet className="size-4" /> Lançar {value > 0 ? brl(value) : ""}
+      </Button>
+    </form>
+  );
+}
+
+const EMPTY_PERSON = {
+  name: "",
+  kind: "employee",
+  role: "",
+  pixKeyType: "cpf",
+  pixKey: "",
+  document: "",
+  phone: "",
+  agreedAmount: "",
+  notes: "",
+  active: true,
+  recurring: false,
+  frequency: "monthly",
+  paymentDay: 5,
+  weekday: 5,
+  weekdays: [1, 2, 3, 4, 5],
+};
+
+function PersonFormModal({ person, open, onClose, onSave }) {
+  const [form, setForm] = useState(() =>
+    person
+      ? { ...EMPTY_PERSON, ...person, agreedAmount: person.agreedAmount ? String(person.agreedAmount).replace(".", ",") : "" }
+      : EMPTY_PERSON,
+  );
+  const update = (patch) => setForm((current) => ({ ...current, ...patch }));
+  const toggleWeekday = (day) =>
+    update({ weekdays: form.weekdays.includes(day) ? form.weekdays.filter((d) => d !== day) : [...form.weekdays, day].sort() });
+
+  const amount = parseMoney(form.agreedAmount) ?? 0;
+  const dayInvalid = form.frequency === "monthly" && !(Number(form.paymentDay) >= 1 && Number(form.paymentDay) <= 31 && Number.isInteger(Number(form.paymentDay)));
+  const recurringInvalid =
+    form.recurring && (!(amount > 0) || (form.frequency === "daily" && form.weekdays.length === 0) || dayInvalid);
+  const canSave = form.name.trim() && !recurringInvalid;
+
+  const submit = (event) => {
+    event.preventDefault();
+    if (!canSave) return;
+    onSave({ ...form, name: form.name.trim(), agreedAmount: amount });
+  };
+
+  return (
+    <Modal
+      open={open}
+      title={person ? "Editar cadastro" : "Nova pessoa"}
+      description="Funcionário ou freelancer. Os dados ficam só no seu app."
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button onClick={submit} disabled={!canSave}>
+            Salvar
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={submit} className="space-y-3">
+        <Field label="Nome">
+          <Input required autoFocus value={form.name} onChange={(event) => update({ name: event.target.value })} placeholder="Ana Souza" />
+        </Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Tipo">
+            <Select value={form.kind} onChange={(event) => update({ kind: event.target.value })}>
+              {PERSON_KINDS.map((kind) => (
+                <option key={kind.id} value={kind.id}>
+                  {kind.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Função">
+            <Input value={form.role} onChange={(event) => update({ role: event.target.value })} placeholder="Cozinha, entregas…" />
+          </Field>
+        </div>
+        <div className="grid grid-cols-[2fr_3fr] gap-2">
+          <Field label="Tipo de chave Pix">
+            <Select value={form.pixKeyType} onChange={(event) => update({ pixKeyType: event.target.value })}>
+              {PIX_KEY_TYPES.map((type) => (
+                <option key={type.id} value={type.id}>
+                  {type.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Chave Pix">
+            <Input value={form.pixKey} onChange={(event) => update({ pixKey: event.target.value })} />
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="CPF/CNPJ">
+            <Input inputMode="numeric" value={form.document} onChange={(event) => update({ document: event.target.value })} />
+          </Field>
+          <Field label="Telefone">
+            <Input type="tel" value={form.phone} onChange={(event) => update({ phone: event.target.value })} />
+          </Field>
+        </div>
+        <Field label="Valor combinado (R$)" hint="Sugerido ao lançar um pagamento e usado na recorrência.">
+          <Input inputMode="decimal" value={form.agreedAmount} onChange={(event) => update({ agreedAmount: event.target.value })} placeholder="1.500,00" />
+        </Field>
+
+        <div className="space-y-3 rounded-2xl bg-slate-50 p-3">
+          <label className="flex items-center justify-between gap-3 text-sm font-semibold text-primary-dark">
+            <span className="inline-flex items-center gap-2">
+              <Repeat className="size-4" /> Pagamento recorrente
+            </span>
+            <input type="checkbox" className="size-5 accent-primary" checked={form.recurring} onChange={(event) => update({ recurring: event.target.checked })} />
+          </label>
+          {form.recurring ? (
+            <>
+              <div className="flex gap-1 rounded-2xl bg-white p-1 ring-1 ring-primary/5">
+                {FREQUENCIES.map((frequency) => (
+                  <button
+                    key={frequency.id}
+                    type="button"
+                    onClick={() => update({ frequency: frequency.id })}
+                    className={`flex-1 rounded-xl px-3 py-2 text-xs font-semibold transition ${form.frequency === frequency.id ? "bg-primary text-white" : "text-slate-500 hover:text-primary"}`}
+                  >
+                    {frequency.label}
+                  </button>
+                ))}
+              </div>
+              {form.frequency === "monthly" ? (
+                <Field label="Dia do pagamento" hint="Dia 31 em mês de 30 dias vira o último dia do mês.">
+                  <Input type="number" min="1" max="31" value={form.paymentDay} onChange={(event) => update({ paymentDay: event.target.value })} />
+                </Field>
+              ) : null}
+              {form.frequency === "weekly" ? (
+                <Field label="Dia da semana">
+                  <Select value={form.weekday} onChange={(event) => update({ weekday: Number(event.target.value) })}>
+                    {WEEKDAYS.map((day) => (
+                      <option key={day.id} value={day.id}>
+                        {day.long}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : null}
+              {form.frequency === "daily" ? (
+                <div>
+                  <p className="mb-1 text-xs font-semibold text-slate-600">Dias trabalhados</p>
+                  <div className="flex flex-wrap gap-1">
+                    {WEEKDAYS.map((day) => {
+                      const on = form.weekdays.includes(day.id);
+                      return (
+                        <button
+                          key={day.id}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => toggleWeekday(day.id)}
+                          className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${on ? "bg-primary text-white" : "bg-white text-slate-500 ring-1 ring-slate-200"}`}
+                        >
+                          {day.short}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+              <p className="text-[11px] text-slate-500">
+                O app cria cada pagamento sozinho a partir de hoje e toca o alarme até você registrar o Pix como pago. Mudar o dia ou pausar remove os próximos pagamentos automáticos ainda não pagos.
+              </p>
+              {recurringInvalid ? (
+                <p className="text-[11px] font-semibold text-red-600">
+                  {!(amount > 0)
+                    ? "Informe o valor combinado para a recorrência."
+                    : dayInvalid
+                      ? "O dia do pagamento vai de 1 a 31."
+                      : "Marque pelo menos um dia trabalhado."}
+                </p>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+
+        <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+          <input type="checkbox" className="size-4 accent-primary" checked={form.active} onChange={(event) => update({ active: event.target.checked })} />
+          Ativo (desmarque para pausar a recorrência sem apagar o cadastro)
+        </label>
+        <Field label="Observações">
+          <Textarea value={form.notes} onChange={(event) => update({ notes: event.target.value })} placeholder="Banco, combinado, horários…" />
+        </Field>
+        <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
+      </form>
+    </Modal>
+  );
+}

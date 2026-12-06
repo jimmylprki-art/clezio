@@ -131,7 +131,7 @@ export default function AppShell({ tab, onTabChange, children }) {
                 onClick={() => onTabChange(id)}
                 aria-current={active ? "page" : undefined}
                 className={cx(
-                  "flex min-w-16 flex-col items-center gap-1 rounded-2xl px-2 py-1.5 text-[10px] font-semibold transition",
+                  "flex min-w-0 flex-1 flex-col items-center gap-1 rounded-2xl px-1 py-1.5 text-[10px] font-semibold transition sm:min-w-16 sm:flex-none sm:px-2",
                   active ? "text-primary" : "text-slate-400 hover:text-primary/70",
                 )}
               >

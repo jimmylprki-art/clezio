@@ -22,3 +22,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run verify
+      - name: Guardar build para prévia
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 7

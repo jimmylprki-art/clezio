@@ -11,7 +11,8 @@
  * e a interface pede confirmação em vez de lançar sozinha.
  */
 import { CATEGORY_TREE, billRemaining, canIBuy, cardAvailable } from "./finance.js";
-import { brl, daysUntil, monthLabel, parseMoney, round2, toNumber } from "./format.js";
+import { brl, daysUntil, dueLabel, monthLabel, parseDay, parseMoney, round2, toNumber } from "./format.js";
+import { isTeamBill, teamTotals } from "./team.js";
 
 const KEYWORDS = {
   Moradia: {
@@ -223,7 +224,39 @@ function shiftDay(today, days) {
 
 const bullets = (lines) => lines.filter(Boolean).map((line) => `• ${line}`).join("\n");
 
+const TEAM_WHO = /equipe|funcion[aá]ri|freela|diarista|colaborador/i;
+const TEAM_PAY = /pag|falta|pendente|dev[oe]|acert|sal[aá]rio|di[aá]ria|pix/i;
+const isTeamQuestion = (text) => TEAM_WHO.test(text) && TEAM_PAY.test(text);
+
+function teamAnswer(state, monthKey) {
+  const people = state.people ?? [];
+  const allBills = state.bills ?? [];
+  if (!people.length && !allBills.some(isTeamBill)) {
+    return "Ainda não há ninguém cadastrado na Equipe. Abra a aba Equipe para cadastrar funcionários e freelancers com a chave Pix e registrar os pagamentos.";
+  }
+  const totals = teamTotals(people, allBills, monthKey);
+  if (totals.pending <= 0) {
+    return `Equipe em dia: nenhum Pix pendente. Pago neste mês: ${brl(totals.paidInMonth)}.`;
+  }
+  const open = allBills
+    .filter((bill) => isTeamBill(bill) && billRemaining(bill) > 0)
+    .sort((a, b) => parseDay(a.dueDate) - parseDay(b.dueDate));
+  return [
+    `Falta pagar ${brl(totals.pending)} para a equipe${totals.overdue ? ` — ${totals.overdue} pagamento(s) em atraso` : ""}.`,
+    bullets(
+      open
+        .slice(0, 5)
+        .map((bill) => `${bill.creditor}: ${brl(billRemaining(bill))}, ${dueLabel(bill.dueDate)}${bill.notes ? ` (${bill.notes})` : ""}`),
+    ),
+    open.length > 5 ? `…e mais ${open.length - 5}. Veja tudo na aba Equipe.` : null,
+    `Pago neste mês: ${brl(totals.paidInMonth)}.`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 export function localAnswer({ promptId, message, snapshot, buckets, state }) {
+  if (!promptId && isTeamQuestion(message ?? "")) return teamAnswer(state, snapshot.monthKey);
   const { bills, expenses, billsRemaining, expensesTotal, openBills, overdueCount } = snapshot;
   const topCategories = new Map();
   for (const expense of expenses) {

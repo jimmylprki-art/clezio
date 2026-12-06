@@ -22,6 +22,7 @@ export const CATEGORY_COLORS = {
   Lazer: "#db2777",
   "Cartão de Crédito": "#dc2626",
   "Despesas Extras": "#d97706",
+  Equipe: "#0f766e",
 };
 
 export const colorForCategory = (name) => CATEGORY_COLORS[name] ?? "#64748b";
@@ -36,7 +37,7 @@ export const ALERT_LABELS = {
   0: "No vencimento",
 };
 
-export const ESSENTIAL_CATEGORIES = new Set(["Moradia", "Alimentação", "Transporte", "Saúde"]);
+export const ESSENTIAL_CATEGORIES = new Set(["Moradia", "Alimentação", "Transporte", "Saúde", "Equipe"]);
 export const WANT_CATEGORIES = new Set(["Lazer", "Despesas Extras"]);
 export const DEBT_CATEGORY = "Cartão de Crédito";
 
@@ -88,6 +89,32 @@ export function isBillSettled(bill) {
 }
 
 /** Boletos do mês escolhido, ordenados pelo vencimento. */
+const pad2 = (n) => String(n).padStart(2, "0");
+
+/**
+ * Baixa (parcial ou total) com registro no histórico `payments`. Nunca paga
+ * além do saldo: o que excede é ignorado, e o histórico guarda o valor real.
+ */
+export function applyPayment(bill, amount, date = new Date()) {
+  const value = Math.min(Math.abs(toNumber(amount)), billRemaining(bill));
+  if (!(value > 0)) return bill;
+  const stamp = `${toISODay(date)}T${pad2(date.getHours())}:${pad2(date.getMinutes())}:00`;
+  return {
+    ...bill,
+    paidAmount: round2(Math.min(billTotal(bill), billPaid(bill) + value)),
+    // Boleto com baixa anterior ao histórico: o valor já pago entra sem data,
+    // para o histórico continuar somando o total pago.
+    payments: [
+      ...(Array.isArray(bill.payments) && bill.payments.length
+        ? bill.payments
+        : billPaid(bill) > 0
+          ? [{ date: null, amount: round2(billPaid(bill)) }]
+          : []),
+      { date: stamp, amount: round2(value) },
+    ],
+  };
+}
+
 export function billsForMonth(bills, monthKey) {
   return bills
     .filter((bill) => monthKeyOf(bill.dueDate) === monthKey)

@@ -50,6 +50,7 @@
     { "id": "assistant", "label": "Secretário IA (Voz & Foto)" },
     { "id": "bills", "label": "Boletos & Baixas" },
     { "id": "cards", "label": "Melhor Cartão" },
+    { "id": "team", "label": "Equipe & Pix" },
     { "id": "categories", "label": "Categorias" }
   ],
   "initialData": {
@@ -60,7 +61,8 @@
       "Saúde": ["Farmácia", "Consultas", "Exames"],
       "Lazer": ["Passeios", "Streaming / Assinaturas"],
       "Cartão de Crédito": ["Fatura Total", "Pagamento Parcial / Rotativo"],
-      "Despesas Extras": ["Imprevistos", "Serviços", "Outros"]
+      "Despesas Extras": ["Imprevistos", "Serviços", "Outros"],
+      "Equipe": ["Funcionários", "Freelancers"]
     },
     "cards": [
       {

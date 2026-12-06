@@ -7,6 +7,7 @@
  */
 import { billRemaining, billStatus, cardAvailable } from "./finance.js";
 import { monthLabel, todayISO } from "./format.js";
+import { personSummary, recurrenceLabel } from "./team.js";
 
 export function summarizeForAI(state, snapshot, buckets) {
   return {
@@ -45,6 +46,16 @@ export function summarizeForAI(state, snapshot, buckets) {
       subcategoria: expense.subcategory,
       cartao: expense.cardName || null,
       data: String(expense.date).slice(0, 10),
+    })),
+    // Só o necessário para responder "quanto falta pagar pra equipe": chave
+    // Pix, CPF e telefone não saem do aparelho.
+    equipe: (state.people ?? []).map((person) => ({
+      nome: person.name,
+      tipo: person.kind === "freelancer" ? "freelancer" : "funcionário",
+      ativo: person.active,
+      recorrencia: recurrenceLabel(person),
+      valorCombinado: person.agreedAmount,
+      faltaPagar: personSummary(person, state.bills ?? [], snapshot.monthKey).pending,
     })),
     cartoes: state.cards.map((card) => ({
       nome: card.name,

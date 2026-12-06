@@ -19,6 +19,7 @@ import {
   manifesto,
 } from "../lib/finance.js";
 import { brl, dayLabel, dueLabel, daysUntil, monthLabel, parseMoney, round2, todayISO } from "../lib/format.js";
+import { isTeamBill } from "../lib/team.js";
 import { useFinance } from "../state/financeContext.js";
 import {
   Badge,
@@ -40,21 +41,36 @@ const FILTERS = [
   { id: "partial", label: "Parciais" },
   { id: "paid", label: "Quitados" },
   { id: "all", label: "Todos" },
+  { id: "team", label: "Equipe" },
 ];
+
+const matchesFilter = (bill, filter) => {
+  if (filter === "all") return true;
+  if (filter === "open") return !isBillSettled(bill);
+  if (filter === "team") return isTeamBill(bill);
+  return billStatus(bill) === filter;
+};
 
 const STATUS_TONE = { pending: "sky", partial: "warn", paid: "success" };
 
 export default function Bills({ openNew = false }) {
   const { snapshot, actions, activeMonth } = useFinance();
   const [filter, setFilter] = useState("open");
+  const [hideTeam, setHideTeam] = useState(false);
+  // "Ocultar Equipe" vale para os outros filtros; o filtro Equipe sempre mostra a equipe.
+  const visible = useMemo(
+    () => (hideTeam ? snapshot.bills.filter((bill) => !isTeamBill(bill)) : snapshot.bills),
+    [hideTeam, snapshot.bills],
+  );
+  const pool = (id) => (id === "team" ? snapshot.bills : visible);
   const [payTarget, setPayTarget] = useState(null);
   const [creating, setCreating] = useState(() => Boolean(openNew));
 
-  const bills = useMemo(() => {
-    if (filter === "all") return snapshot.bills;
-    if (filter === "open") return snapshot.bills.filter((bill) => !isBillSettled(bill));
-    return snapshot.bills.filter((bill) => billStatus(bill) === filter);
-  }, [filter, snapshot.bills]);
+  const bills = useMemo(
+    () => (filter === "team" ? snapshot.bills : visible).filter((bill) => matchesFilter(bill, filter)),
+    [filter, snapshot.bills, visible],
+  );
+  const teamCount = snapshot.bills.filter(isTeamBill).length;
 
   return (
     <div className="space-y-4">
@@ -96,15 +112,18 @@ export default function Bills({ openNew = false }) {
           >
             {option.label}
             <span className="ml-1 text-[10px] opacity-70">
-              {option.id === "all"
-                ? snapshot.bills.length
-                : option.id === "open"
-                  ? snapshot.bills.filter((bill) => !isBillSettled(bill)).length
-                  : snapshot.bills.filter((bill) => billStatus(bill) === option.id).length}
+              {pool(option.id).filter((bill) => matchesFilter(bill, option.id)).length}
             </span>
           </button>
         ))}
       </div>
+
+      {teamCount > 0 && filter !== "team" ? (
+        <label className="flex items-center gap-2 px-1 text-xs font-semibold text-slate-500">
+          <input type="checkbox" className="size-4 accent-primary" checked={hideTeam} onChange={(event) => setHideTeam(event.target.checked)} />
+          Ocultar pagamentos da Equipe ({teamCount})
+        </label>
+      ) : null}
 
       {bills.length === 0 ? (
         <EmptyState
@@ -219,7 +238,7 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
   );
 }
 
-function PaymentModal({ bill, onClose }) {
+export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
   const { actions } = useFinance();
   const [value, setValue] = useState(() => (bill ? String(billRemaining(bill)).replace(".", ",") : ""));
 
@@ -239,7 +258,7 @@ function PaymentModal({ bill, onClose }) {
   return (
     <Modal
       open={Boolean(bill)}
-      title="Dar baixa"
+      title={title}
       description={`${bill.creditor} · saldo de ${brl(remaining)}`}
       onClose={onClose}
       footer={
