@@ -45,11 +45,14 @@ jobs:
       - name: Build (unsigned)
         run: |
           cd ios/App
-          xcodebuild -workspace App.xcworkspace \
+          # Capacitor 8 usa Swift Package Manager: só existe o .xcodeproj.
+          if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
+          xcodebuild $TARGET \
             -scheme App \
             -configuration Debug \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             build
@@ -57,7 +60,7 @@ jobs:
       - name: Package IPA
         run: |
           mkdir -p build/Payload
-          cp -R ios/App/build/Debug-iphoneos/App.app build/Payload/ 2>/dev/null || find ~/Library/Developer/Xcode/DerivedData -name "App.app" -path "*Debug-iphoneos*" -exec cp -R {} build/Payload/ \;
+          cp -R ios/App/build/Build/Products/Debug-iphoneos/App.app build/Payload/
           cd build && zip -r ../app-unsigned.ipa Payload
 
       - uses: actions/upload-artifact@v4
