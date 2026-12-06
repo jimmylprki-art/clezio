@@ -138,9 +138,17 @@ export function watchRemote(uid, onState, onError) {
       stop = api.onSnapshot(
         api.doc(db, USERS_COLLECTION, uid, STATE_DOC, STATE_ID),
         (snapshot) => {
-          if (!snapshot.exists()) return;
+          // Conta nova (sem nada salvo ainda) também avisa: senão o app fica
+          // esperando para sempre e não grava nem sincroniza nada.
+          if (!snapshot.exists()) {
+            onState(null, 0);
+            return;
+          }
           const data = snapshot.data();
-          if (!data?.state) return;
+          if (!data?.state) {
+            onState(null, 0);
+            return;
+          }
           // Eco da própria escrita: ignora.
           if (pendingWrites > 0) {
             pendingWrites -= 1;
