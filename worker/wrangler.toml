@@ -14,3 +14,22 @@ ALLOWED_ORIGINS = ""
 #   npx wrangler secret put GROQ_API_KEY
 #   npx wrangler secret put GEMINI_API_KEY
 #   npx wrangler secret put OPENROUTER_API_KEY
+
+# Banco dos lançamentos externos (D1 grátis). O id não é segredo.
+[[d1_databases]]
+binding = "DB"
+database_name = "clezio-lancamentos"
+database_id = "0ff9dbc9-170c-4493-a0a3-8ec39302fd82"
+
+# Lançamentos externos (formulário por link). Banco D1 grátis:
+#   npx wrangler d1 create clezio-lancamentos   → responda "yes" para adicionar aqui
+# Se ele não adicionar sozinho, copie o bloco que o comando mostrar, no formato:
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "clezio-lancamentos"
+# database_id = "…"
+#
+# Chaves (secrets) dos lançamentos:
+#   npx wrangler secret put OWNER_KEY     → só você; cole também no Clézio (Preferências)
+#   npx wrangler secret put SUBMIT_CODE   → vai no link do funcionário
+

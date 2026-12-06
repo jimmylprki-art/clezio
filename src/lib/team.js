@@ -13,10 +13,27 @@ import { daysUntil, monthKeyOf, monthLabel, parseDay, parseMoney, round2, toISOD
 
 export const TEAM_CATEGORY = "Equipe";
 export const TEAM_SUBCATEGORIES = { employee: "Funcionários", freelancer: "Freelancers" };
+/** Fornecedores (mercadoria ou serviço) ficam numa categoria própria. */
+export const SUPPLIER_CATEGORY = "Fornecedores";
+export const SUPPLIER_SUBCATEGORIES = ["Mercadorias", "Serviços"];
 export const PERSON_KINDS = [
   { id: "employee", label: "Funcionário" },
   { id: "freelancer", label: "Freelancer" },
+  { id: "supplier", label: "Fornecedor" },
 ];
+
+export const PAYMENT_METHODS = [
+  { id: "pix", label: "Pix" },
+  { id: "boleto", label: "Boleto" },
+  { id: "dinheiro", label: "Dinheiro" },
+  { id: "transferencia", label: "Transferência" },
+];
+
+/** Categoria e subcategoria do pagamento conforme o tipo de quem recebe. */
+export function categoryFor(kind) {
+  if (kind === "supplier") return { category: SUPPLIER_CATEGORY, subcategory: SUPPLIER_SUBCATEGORIES[0] };
+  return { category: TEAM_CATEGORY, subcategory: TEAM_SUBCATEGORIES[kind] ?? TEAM_SUBCATEGORIES.employee };
+}
 
 export const PIX_KEY_TYPES = [
   { id: "cpf", label: "CPF" },
@@ -71,6 +88,7 @@ export function normalizePerson(raw = {}, now = new Date()) {
     phone: String(raw.phone ?? "").trim(),
     agreedAmount: round2(Math.max(0, parseMoney(raw.agreedAmount) ?? 0)),
     notes: String(raw.notes ?? "").trim(),
+    preferredMethod: PAYMENT_METHODS.some((m) => m.id === raw.preferredMethod) ? raw.preferredMethod : "pix",
     active: raw.active !== false,
     recurring: Boolean(raw.recurring),
     frequency,
@@ -144,7 +162,8 @@ export function dueRecurringPayments(people, now = new Date()) {
 /* ---------------------------------------------------------------- resumos */
 
 /** Pagamento da equipe: categoria Equipe ou vínculo com uma pessoa. Única definição do app. */
-export const isTeamBill = (bill) => bill.category === TEAM_CATEGORY || Boolean(bill.payeeId);
+export const isTeamBill = (bill) =>
+  bill.category === TEAM_CATEGORY || bill.category === SUPPLIER_CATEGORY || Boolean(bill.payeeId);
 
 function pendingOf(bills, now) {
   const open = bills.filter((bill) => !isBillSettled(bill));
@@ -174,8 +193,7 @@ export function teamTotals(people, bills, monthKey, now = new Date()) {
 export function teamPaymentBill(person, { amount, dueDate, description }) {
   return {
     creditor: person.name,
-    category: TEAM_CATEGORY,
-    subcategory: TEAM_SUBCATEGORIES[person.kind] ?? TEAM_SUBCATEGORIES.employee,
+    ...categoryFor(person.kind),
     totalAmount: round2(Math.max(0, parseMoney(amount) ?? 0)),
     dueDate,
     notes: String(description ?? "").trim(),
