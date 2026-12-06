@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { alertsFor, playAlarmTone, showNotification, upcomingAlerts } from "../lib/alarm.js";
+import { cancelNativeAlarms, isNativeApp, syncNativeAlarms } from "../lib/nativeAlarms.js";
 import {
   applyPayment,
   billRemaining,
@@ -170,6 +171,21 @@ export function FinanceProvider({ children }) {
     };
   }, []);
 
+  /* -------------------------------------- alarmes agendados no celular */
+
+  // App instalado: refaz os avisos do sistema quando boletos/equipe mudam e
+  // uma vez por dia. Só depois de carregar a conta (estado vazio apagaria tudo).
+  const alarmsReady = !hasFirebase || Boolean(user && remoteLoaded);
+  const alarmDay = new Date(now).toDateString();
+  useEffect(() => {
+    if (!alarmsReady || !isNativeApp()) return undefined;
+    const timer = setTimeout(() => {
+      const plan = state.settings.alertsEnabled ? { bills: state.bills, people: state.people } : { bills: [], people: [] };
+      syncNativeAlarms(plan).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [alarmsReady, state.bills, state.people, state.settings.alertsEnabled, alarmDay]);
+
   /* -------------------------------------------------------------- alarmes */
 
   const fireDueAlerts = useCallback(() => {
@@ -180,13 +196,17 @@ export function FinanceProvider({ children }) {
     if (!due.length) return;
 
     playAlarmTone();
-    const [first] = due;
-    const amount = brl(billRemaining(first.bill));
-    const isTeam = first.bill.category === TEAM_CATEGORY;
-    showNotification(
-      `${isTeam ? "Pagamento da equipe" : "Boleto"}: ${first.bill.creditor}`,
-      `${amount} em aberto — ${first.overdue ? "em atraso" : first.days === 0 ? "vence hoje" : `vence em ${first.days} dias`}.`,
-    );
+    // No app instalado os avisos já estão agendados no sistema (tocam com a
+    // tela desligada); aqui seria aviso duplicado.
+    if (!isNativeApp()) {
+      const [first] = due;
+      const amount = brl(billRemaining(first.bill));
+      const isTeam = first.bill.category === TEAM_CATEGORY;
+      showNotification(
+        `${isTeam ? "Pagamento da equipe" : "Boleto"}: ${first.bill.creditor}`,
+        `${amount} em aberto — ${first.overdue ? "em atraso" : first.days === 0 ? "vence hoje" : `vence em ${first.days} dias`}.`,
+      );
+    }
 
     setState((prev) => ({
       ...prev,
@@ -405,6 +425,7 @@ export function FinanceProvider({ children }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    await cancelNativeAlarms();
     await signOutUser();
     // Nada da conta fica no aparelho, e a página recomeça do zero (a chave do
     // link e a sincronização ficam em memória até recarregar).

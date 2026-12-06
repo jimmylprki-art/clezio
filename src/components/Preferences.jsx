@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BellRing, Check, Copy, Eye, EyeOff, Inbox, LogOut, RefreshCw, ShieldCheck, Sparkles, UserRound, Volume2, Wallet } from "lucide-react";
 import { backend } from "../lib/persistence.js";
+import { exactAlarmStatus, isNativeApp, openExactAlarmSettings } from "../lib/nativeAlarms.js";
 import { isAiEnabled, usesProxy } from "../lib/ai.js";
 import { brl, parseMoney } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
@@ -71,7 +72,11 @@ export default function Preferences({ open, onClose }) {
         <Toggle
           icon={BellRing}
           title="Alarmes de vencimento"
-          description="Bipe e notificação em 10, 7 e 1 dia antes e no vencimento."
+          description={
+            isNativeApp()
+              ? "Às 08:30, mesmo com a tela desligada: 10, 7 e 1 dia antes, no vencimento e todo dia se atrasar."
+              : "Bipe e notificação em 10, 7 e 1 dia antes e no vencimento (com o app aberto)."
+          }
           checked={settings.alertsEnabled}
           onChange={(value) => actions.setSettings({ alertsEnabled: value })}
         />
@@ -83,6 +88,7 @@ export default function Preferences({ open, onClose }) {
           onChange={() => actions.togglePrivacy()}
         />
       </div>
+      <ExactAlarmHint />
 
       <div className="rounded-2xl bg-slate-50 p-3">
         <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
@@ -270,3 +276,24 @@ function ExternalSection() {
   );
 }
 
+
+/** Android 12+: sem "alarmes exatos" o aviso pode atrasar alguns minutos. */
+function ExactAlarmHint() {
+  const [status, setStatus] = useState("granted");
+  useEffect(() => {
+    let alive = true;
+    exactAlarmStatus().then((value) => alive && setStatus(value));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!isNativeApp() || status === "granted") return null;
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-2xl bg-amber-50 px-3 py-2.5 ring-1 ring-amber-200">
+      <p className="text-[11px] text-amber-800">Para tocar às 08:30 em ponto, permita "Alarmes e lembretes" para o Clézio.</p>
+      <Button size="sm" variant="secondary" className="shrink-0" onClick={openExactAlarmSettings}>
+        Permitir
+      </Button>
+    </div>
+  );
+}

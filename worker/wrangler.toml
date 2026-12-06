@@ -8,7 +8,8 @@ compatibility_date = "2026-12-01"
 # Ordem de tentativa. Provedor sem chave é pulado.
 AI_PROVIDERS = "groq,gemini,openrouter"
 # Origens extras além de https://jimmylprki-art.github.io e localhost (separadas por vírgula).
-ALLOWED_ORIGINS = ""
+# capacitor://localhost = app instalado no iPhone.
+ALLOWED_ORIGINS = "capacitor://localhost"
 # A IA só atende usuários logados neste projeto Firebase (token da sessão).
 # Deixe vazio para liberar sem login (não recomendado).
 FIREBASE_PROJECT_ID = "clezio-secretario"
