@@ -1,0 +1,256 @@
+/**
+ * Clézio · proxy de IA gratuito (Cloudflare Workers, plano grátis).
+ *
+ * O app chama este Worker em vez de falar direto com a IA, então nenhuma chave
+ * vai para o site. As chaves ficam como secrets do Worker:
+ *   GROQ_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY (use as que tiver).
+ *
+ * Contrato (o mesmo do proxy em functions/index.js, usado por src/lib/ai.js):
+ *   POST { action: "chat", message, contextText, history } → { text, sources, provider }
+ *   POST { action: "extract", base64, mimeType }          → campos lidos do boleto (JSON)
+ * Se todos os provedores falharem: 502, e o app responde no modo local.
+ *
+ * Variáveis opcionais: AI_PROVIDERS ("groq,gemini,openrouter"), ALLOWED_ORIGINS
+ * (origens extras separadas por vírgula), modelos *_MODEL / *_VISION_MODEL.
+ */
+
+const PROVIDERS = {
+  groq: {
+    id: "groq",
+    url: "https://api.groq.com/openai/v1/chat/completions",
+    keyEnv: "GROQ_API_KEY",
+    // llama-3.3-70b-versatile e llama-4-scout foram desligados pelo Groq em 2026.
+    chatModel: (env) => env.GROQ_MODEL || "openai/gpt-oss-120b",
+    // Sem modelo de visão padrão no Groq: o OCR usa Gemini/OpenRouter, a não
+    // ser que GROQ_VISION_MODEL seja configurado.
+    visionModel: (env) => env.GROQ_VISION_MODEL || null,
+  },
+  gemini: {
+    id: "gemini",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    keyEnv: "GEMINI_API_KEY",
+    chatModel: (env) => env.GEMINI_MODEL || "gemini-3.8-flash",
+    visionModel: (env) => env.GEMINI_MODEL || "gemini-3.8-flash",
+  },
+  openrouter: {
+    id: "openrouter",
+    url: "https://openrouter.ai/api/v1/chat/completions",
+    keyEnv: "OPENROUTER_API_KEY",
+    chatModel: (env) => env.OPENROUTER_MODEL || "nvidia/nemotron-3-ultra-550b-a55b:free",
+    visionModel: (env) => env.OPENROUTER_VISION_MODEL || "nvidia/nemotron-3-ultra-550b-a55b:free",
+  },
+};
+
+const DEFAULT_ORIGINS = ["https://jimmylprki-art.github.io"];
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+const MAX_MESSAGE = 2000;
+const MAX_CONTEXT = 60_000;
+const MAX_IMAGE_BASE64 = 6_000_000;
+const RATE_PER_MINUTE = 20;
+
+const SYSTEM_INSTRUCTION = `Você é o Clézio, secretário financeiro pessoal do usuário.
+Responda em português do Brasil, direto ao ponto, em no máximo 6 frases curtas quando a pergunta não pedir um plano.
+Use exclusivamente os dados do contexto financeiro para falar de valores; se um dado não estiver lá, diga o que falta em vez de estimar.
+Valores sempre em reais (R$ 0,00) e datas no formato dd/mm.
+Quando houver risco (vencido, rotativo, limite estourado), comece por ele.
+Nunca peça senha, número de cartão, CVV ou token de acesso.`;
+
+const today = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10); // horário de Brasília
+
+const extractionPrompt = () => `Leia este documento financeiro brasileiro (boleto, fatura, comprovante ou nota) e extraia os campos.
+Hoje é ${today()}.
+Se o documento trouxer vencimento sem ano, assuma o ano corrente e, se a data já passou mais de 6 meses, o próximo ano.
+Categorias permitidas: Moradia, Alimentação, Transporte, Saúde, Lazer, Cartão de Crédito, Despesas Extras, Equipe.
+Responda APENAS com JSON: {"kind":"bill"|"expense","creditor","description","amount","dueDate":"AAAA-MM-DD","category","subcategory","confidence","notes"}.
+Se algum campo estiver ilegível, deixe de fora e explique em "notes". Nunca invente valor.`;
+
+export function providerOrder(env) {
+  const ids = String(env.AI_PROVIDERS || "groq,gemini,openrouter")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  return ids.map((id) => PROVIDERS[id]).filter(Boolean);
+}
+
+/* ------------------------------------------------------------- utilidades */
+
+function allowedOrigin(request, env) {
+  const origin = request.headers.get("Origin") || "";
+  const extra = String(env.ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+  return [...DEFAULT_ORIGINS, ...extra].includes(origin) || LOCAL_ORIGIN.test(origin) ? origin : null;
+}
+
+function json(body, status, origin) {
+  const headers = { "Content-Type": "application/json; charset=utf-8", Vary: "Origin" };
+  if (origin) {
+    headers["Access-Control-Allow-Origin"] = origin;
+    headers["Access-Control-Allow-Methods"] = "POST, OPTIONS";
+    headers["Access-Control-Allow-Headers"] = "Content-Type";
+    headers["Access-Control-Max-Age"] = "86400";
+  }
+  return new Response(body === null ? null : JSON.stringify(body), { status, headers });
+}
+
+// Limite por IP em memória: best-effort, por instância. Protege a cota grátis
+// contra um loop no app ou alguém insistindo; não é um limite rígido.
+const hits = new Map();
+function rateLimited(ip) {
+  const now = Date.now();
+  const entry = hits.get(ip) ?? { count: 0, resetAt: now + 60_000 };
+  if (now > entry.resetAt) {
+    entry.count = 0;
+    entry.resetAt = now + 60_000;
+  }
+  entry.count += 1;
+  hits.set(ip, entry);
+  if (hits.size > 5000) hits.clear();
+  return entry.count > RATE_PER_MINUTE;
+}
+
+function parseLenientJSON(text) {
+  const cleaned = String(text).replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (match) return JSON.parse(match[0]);
+    throw new Error("unreadable_json");
+  }
+}
+
+async function callProvider(provider, env, body) {
+  const res = await fetch(provider.url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${env[provider.keyEnv]}` },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(25_000),
+  });
+  if (!res.ok) {
+    // Mensagem curta do provedor (ex.: "model_not_found", "invalid_api_key"); nunca ecoa a chave.
+    let code = "";
+    try {
+      const data = await res.json();
+      code = String(data?.error?.code || data?.error?.type || data?.error?.status || "").replace(/[^\w.-]/g, "").slice(0, 40);
+    } catch {
+      /* corpo sem JSON */
+    }
+    throw new Error(`http_${res.status}${code ? `:${code}` : ""}`);
+  }
+  const data = await res.json();
+  const text = data?.choices?.[0]?.message?.content;
+  if (!text) throw new Error("empty");
+  return text;
+}
+
+/**
+ * Tenta cada provedor com chave, na ordem; devolve o primeiro que responder.
+ * `attempts` diz o que aconteceu com cada um (só códigos, nunca chave ou
+ * conteúdo), para diagnosticar um 502 sem abrir os logs.
+ */
+async function firstAnswer(env, buildBody, parse = (text) => text) {
+  const attempts = [];
+  for (const provider of providerOrder(env)) {
+    if (!env[provider.keyEnv]) {
+      attempts.push({ provider: provider.id, result: "no_key" });
+      continue;
+    }
+    const body = buildBody(provider);
+    if (!body.model) {
+      attempts.push({ provider: provider.id, result: "no_model_for_task" }); // ex.: visão no Groq
+      continue;
+    }
+    try {
+      return { provider: provider.id, value: parse(await callProvider(provider, env, body)), attempts };
+    } catch (error) {
+      // cota, erro do provedor, timeout ou JSON ilegível: tenta o próximo
+      const result = String(error?.name === "TimeoutError" ? "timeout" : error?.message || "error").slice(0, 60);
+      attempts.push({ provider: provider.id, result });
+      console.log(`clezio-ia: ${provider.id} falhou: ${result}`);
+    }
+  }
+  return { attempts };
+}
+
+/* ------------------------------------------------------------------ ações */
+
+async function chat(payload, env, origin) {
+  const message = String(payload.message ?? "").trim();
+  if (!message) return json({ error: "missing_message" }, 400, origin);
+  if (message.length > MAX_MESSAGE) return json({ error: "message_too_long" }, 413, origin);
+  const contextText = String(payload.contextText ?? "").slice(0, MAX_CONTEXT);
+  const history = Array.isArray(payload.history) ? payload.history.slice(-8) : [];
+
+  const messages = [
+    { role: "system", content: SYSTEM_INSTRUCTION },
+    { role: "user", content: `Contexto financeiro (JSON, hoje = ${today()}):\n${contextText}` },
+    { role: "assistant", content: "Contexto recebido. Pode perguntar." },
+    ...history.map((entry) => ({
+      role: entry?.role === "assistant" ? "assistant" : "user",
+      content: String(entry?.text ?? "").slice(0, MAX_MESSAGE),
+    })),
+    { role: "user", content: message },
+  ];
+
+  const answer = await firstAnswer(env, (provider) => ({
+    model: provider.chatModel(env),
+    messages,
+    temperature: 0.4,
+    max_tokens: 1024,
+  }));
+  if (!answer.provider) return json({ error: "all_providers_failed", attempts: answer.attempts }, 502, origin);
+  return json({ text: answer.value, sources: [], provider: answer.provider }, 200, origin);
+}
+
+async function extract(payload, env, origin) {
+  const base64 = String(payload.base64 ?? "");
+  if (!base64) return json({ error: "missing_image" }, 400, origin);
+  if (base64.length > MAX_IMAGE_BASE64) return json({ error: "image_too_large" }, 413, origin);
+  const mimeType = /^image\/[a-z0-9.+-]+$/i.test(payload.mimeType ?? "") ? payload.mimeType : "image/jpeg";
+
+  const answer = await firstAnswer(
+    env,
+    (provider) => ({
+      model: provider.visionModel(env),
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: extractionPrompt() },
+            { type: "image_url", image_url: { url: `data:${mimeType};base64,${base64}` } },
+          ],
+        },
+      ],
+      temperature: 0.1,
+      max_tokens: 1024,
+    }),
+    parseLenientJSON,
+  );
+  if (!answer.provider) return json({ error: "all_providers_failed", attempts: answer.attempts }, 502, origin);
+  return json(answer.value, 200, origin);
+}
+
+export default {
+  async fetch(request, env) {
+    const origin = allowedOrigin(request, env);
+    if (request.method === "OPTIONS") return json(null, origin ? 204 : 403, origin);
+    if (!origin) return json({ error: "origin_not_allowed" }, 403, null);
+    if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, origin);
+
+    const ip = request.headers.get("CF-Connecting-IP");
+    if (ip && rateLimited(ip)) return json({ error: "rate_limited" }, 429, origin);
+
+    let payload;
+    try {
+      payload = await request.json();
+    } catch {
+      return json({ error: "invalid_json" }, 400, origin);
+    }
+
+    if (payload?.action === "chat") return chat(payload, env, origin);
+    if (payload?.action === "extract") return extract(payload, env, origin);
+    return json({ error: "unknown_action" }, 400, origin);
+  },
+};

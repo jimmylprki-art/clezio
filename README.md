@@ -106,7 +106,12 @@ Todas as variáveis são opcionais e lidas em tempo de build (`import.meta.env`)
 > proteja o documento com regras (autenticação obrigatória) antes de publicar —
 > a chave do Firebase no bundle é pública por natureza.
 
-### Proxy do OpenRouter (Nemotron 3 Ultra — produção, dossiê 5.1)
+### IA gratuita online (Cloudflare Worker — recomendado)
+
+Sem custo e sem cartão: veja [`worker/README.md`](worker/README.md). O Worker guarda as
+chaves (Groq → Gemini → OpenRouter) e o site só recebe a URL em `VITE_AI_PROXY_URL`.
+
+### Proxy no Firebase Functions (alternativa, exige plano Blaze)
 
 A chave do OpenRouter não deve ir para o bundle. Use o proxy em `functions/`
 (Firebase Functions v2):
