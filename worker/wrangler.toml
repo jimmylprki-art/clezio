@@ -13,6 +13,9 @@ ALLOWED_ORIGINS = "capacitor://localhost"
 # A IA só atende usuários logados neste projeto Firebase (token da sessão).
 # Deixe vazio para liberar sem login (não recomendado).
 FIREBASE_PROJECT_ID = "clezio-secretario"
+# Contas (uid do Firebase) donas do link de lançamentos: entram sem a chave do dono.
+# O uid não é segredo — só identifica a conta; quem prova é o login.
+OWNER_UIDS = "jwgkBkwdV7bPz9xQQDi8WOx68Mx2"
 
 # Chaves: NUNCA aqui. Use secrets:
 #   npx wrangler secret put GROQ_API_KEY

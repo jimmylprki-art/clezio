@@ -291,7 +291,15 @@ export default {
         return fail("storage_not_configured", 503);
       }
       try {
-        const response = await handleInbox(request, env, store, { siteOrigin: (o) => (o ? originAllowed(o, env) : null) });
+        const response = await handleInbox(request, env, store, {
+          siteOrigin: (o) => (o ? originAllowed(o, env) : null),
+          verifyOwner: async (token) => {
+            const owners = String(env.OWNER_UIDS || "").split(",").map((id) => id.trim()).filter(Boolean);
+            if (!owners.length || !env.FIREBASE_PROJECT_ID || !token || token.split(".").length !== 3) return false;
+            const uid = await verifyIdToken(token, env.FIREBASE_PROJECT_ID, env.__TEST_KEYS__ ? { getKeys: async () => env.__TEST_KEYS__ } : {});
+            return Boolean(uid && owners.includes(uid));
+          },
+        });
         if (response) return response;
       } catch (error) {
         console.log(`clezio-ia: erro em ${path}: ${String(error?.message ?? error).slice(0, 120)}`);

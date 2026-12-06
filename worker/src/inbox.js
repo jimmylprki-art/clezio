@@ -6,7 +6,8 @@
  *   GET  /api/payees        lista de quem recebe (sem chave Pix de funcionário)
  *   GET  /api/entries       lançamentos do link com status (sem foto nem chave Pix)
  *   POST /api/inbox         novo lançamento
- * Dono — `Authorization: Bearer OWNER_KEY`, só a partir do site do Clézio:
+ * Dono — `Authorization: Bearer OWNER_KEY` ou o token de login de uma conta
+ * listada em OWNER_UIDS, só a partir do site do Clézio:
  *   GET  /api/inbox  ·  POST /api/inbox/ack  ·  PUT /api/payees
  *   POST /api/status ·  GET /api/photo/:id   ·  GET /api/link
  */
@@ -169,7 +170,7 @@ function sanitizeStatus(list) {
  * (a IA continua na raiz). `siteOrigin(origin)` devolve a origem se for o
  * site do Clézio (ou localhost), senão null.
  */
-export async function handleInbox(request, env, store, { siteOrigin }) {
+export async function handleInbox(request, env, store, { siteOrigin, verifyOwner = async () => false }) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (path !== "/lancar" && !path.startsWith("/api/")) return null;
@@ -210,7 +211,8 @@ export async function handleInbox(request, env, store, { siteOrigin }) {
     if (!cors && origin && origin !== selfOrigin) return reply({ error: "origin_not_allowed" }, 403);
     const headers = cors ? { "Access-Control-Allow-Origin": cors, Vary: "Origin" } : {};
     const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-    if (!safeEqual(token, env.OWNER_KEY)) return reply({ error: "unauthorized" }, 401, headers);
+    // Dono: a chave antiga (OWNER_KEY) ou o login do Clézio de uma conta em OWNER_UIDS.
+    if (!safeEqual(token, env.OWNER_KEY) && !(await verifyOwner(token))) return reply({ error: "unauthorized" }, 401, headers);
 
     if (path === "/api/inbox" && request.method === "GET") {
       return reply({ entries: await store.listPending() }, 200, headers);

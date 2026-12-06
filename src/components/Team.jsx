@@ -52,10 +52,10 @@ function SyncBar() {
 
   // Abriu a aba Equipe: busca na hora.
   useEffect(() => {
-    if (configured) syncNow();
+    if (configured) syncNow({ auto: true });
   }, [configured, syncNow]);
 
-  if (!configured) return null;
+  if (!configured || status.notOwner) return null;
   const time = status.lastSync
     ? new Date(status.lastSync).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
     : null;

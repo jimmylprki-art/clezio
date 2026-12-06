@@ -46,15 +46,21 @@ export function saveExternalConfig({ url, ownerKey }) {
   writeJSON(CONFIG_KEY, { url: cleanUrl(url), ownerKey: String(ownerKey ?? "").trim() });
 }
 
-export function createExternalClient({ url, ownerKey }, fetchImpl = (...args) => fetch(...args)) {
+/**
+ * `getToken` (login do Clézio) substitui a chave do dono: com ele, qualquer
+ * aparelho em que a conta dona entrar já recebe os lançamentos.
+ */
+export function createExternalClient({ url, ownerKey, getToken }, fetchImpl = (...args) => fetch(...args)) {
   const base = cleanUrl(url);
-  const configured = Boolean(base && ownerKey);
+  const configured = Boolean(base && (ownerKey || getToken));
 
   async function call(path, { method = "GET", body } = {}) {
     if (!configured) throw new Error("Lançamentos externos não configurados");
+    const credential = ownerKey || (await getToken?.());
+    if (!credential) throw Object.assign(new Error("Entre na sua conta"), { status: 401 });
     const res = await fetchImpl(`${base}${path}`, {
       method,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${ownerKey}` },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${credential}` },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(20_000) : undefined,
     });

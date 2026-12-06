@@ -126,13 +126,6 @@ export default function Preferences({ open, onClose }) {
 
       <ExternalSection />
 
-      <div className="flex items-start gap-2">
-        <Volume2 className="mt-0.5 size-4 shrink-0 text-slate-400" />
-        <p className="flex-1 text-[11px] text-slate-500">
-          Os alarmes tocam com o app aberto. No celular com o app instalado, chegam também como notificação.
-        </p>
-      </div>
-
       <div className="rounded-2xl border border-dashed border-red-200 p-3">
         <p className="flex items-center gap-1.5 text-xs font-semibold text-red-700">
           <RefreshCw className="size-3.5" /> Reiniciar dados
@@ -242,7 +235,7 @@ function ExternalSection() {
         <Field label="Endereço do servidor" htmlFor="ext-url">
           <Input id="ext-url" inputMode="url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://clezio-ia….workers.dev" />
         </Field>
-        <Field label="Chave do dono" htmlFor="ext-key" hint="A mesma do OWNER_KEY do servidor. Fica só neste aparelho.">
+        <Field label="Chave do dono" htmlFor="ext-key" hint="Opcional: logado com a sua conta, os lançamentos já chegam em qualquer aparelho. Use a chave só sem login.">
           <Input id="ext-key" type="password" autoComplete="off" value={ownerKey} onChange={(event) => setOwnerKey(event.target.value)} />
         </Field>
         {dirty ? (
