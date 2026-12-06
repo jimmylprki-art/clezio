@@ -80,8 +80,11 @@ describe("worker · extract (OCR)", () => {
     const res = await worker.fetch(post({ action: "extract", base64: "QUJD", mimeType: "image/jpeg" }), env());
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ amount: 187.42, creditor: "Enel" });
-    // Groq não tem modelo de visão padrão: o OCR vai direto para o Gemini
-    expect(String(fetchMock.mock.calls[0][0])).toContain("generativelanguage");
+    // Groq lê imagem com o modelo de visão atual (qwen), sem raciocínio antes do JSON
+    expect(String(fetchMock.mock.calls[0][0])).toContain("groq");
+    const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(sent.model).toBe("qwen/qwen3.8-27b");
+    expect(sent.reasoning_effort).toBe("none");
   });
 
   it("Groq com GROQ_VISION_MODEL configurado também lê imagem", async () => {

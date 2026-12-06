@@ -45,10 +45,16 @@ export function useSpeech({ onResult, lang = "pt-BR" } = {}) {
       callbackRef.current?.(transcript.trim());
     };
     recognition.onerror = (event) => {
+      const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+      const blocked = event.error === "not-allowed" || event.error === "service-not-allowed";
       setError(
-        event.error === "not-allowed"
-          ? "Permissão de microfone negada."
-          : `Não consegui ouvir (${event.error}).`,
+        blocked
+          ? iPhone
+            ? "O iPhone não libera o microfone para o app da Tela de Início. Toque no campo de texto e use o microfone do teclado para ditar o gasto."
+            : "Permissão de microfone negada. Libere o microfone para este site nas configurações do navegador."
+          : event.error === "no-speech"
+            ? "Não ouvi nada. Toque no microfone e fale o gasto."
+            : `Não consegui ouvir (${event.error}).`,
       );
       setListening(false);
     };
