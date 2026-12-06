@@ -96,9 +96,10 @@ Todas as variáveis são opcionais e lidas em tempo de build (`import.meta.env`)
 
 | Variável | Efeito quando ausente |
 |---|---|
-| `VITE_OPENROUTER_API_KEY` | Secretário em modo local; OCR e busca web desativados (apenas dev) |
-| `VITE_OPENROUTER_PROXY_URL` | usa o proxy serverless (chave fora do bundle); se ausente e houver chave direta, usa a chave direta |
-| `VITE_OPENROUTER_MODEL` | usa `nvidia/nemotron-3-ultra-550b-a55b:free` |
+| `VITE_AI_PROXY_URL` | chat e OCR usam a cadeia de chaves diretas; se não houver, modo local (aceita também `VITE_OPENROUTER_PROXY_URL` / `VITE_GEMINI_PROXY_URL`) |
+| `VITE_GEMINI_API_KEY`, `VITE_GROQ_API_KEY`, `VITE_OPENROUTER_API_KEY` | o provedor é pulado na cadeia; sem nenhuma (e sem proxy), Secretário em modo local e OCR desativado (chaves diretas: apenas dev) |
+| `VITE_*_MODEL`, `VITE_*_VISION_MODEL` | modelos padrão de cada provedor (veja `.env.example`) |
+| `VITE_AI_PROVIDERS` | ordem padrão `gemini,groq,openrouter` |
 | `VITE_FIREBASE_*` | persistência em `localStorage`, sem sincronização |
 
 > **Firestore:** o app grava o estado inteiro em `appState/main`. Em produção,
@@ -116,8 +117,9 @@ firebase functions:secrets:set OPENROUTER_API_KEY   # cola a chave quando pedido
 firebase deploy --only functions:geminiProxy
 ```
 
-Copie a URL retornada para `VITE_OPENROUTER_PROXY_URL` no `.env`. Sem ela, o app
-usa a chave direta (apenas dev) ou cai no modo local. O proxy aplica rate
+Copie a URL retornada para `VITE_AI_PROXY_URL` no `.env`. Chat e OCR passam
+pelo proxy; se ele falhar, o app tenta as chaves diretas (se houver) e, no chat,
+cai no modo local com os seus números — nunca mostra erro de cota na tela. O proxy aplica rate
 limit por IP e teto de tokens por requisição; para produção real, troque o
 rate limit por um contador no Firestore/Redis e adicione autenticação do
 usuário.
@@ -146,7 +148,7 @@ src/
     format.js              moeda, datas locais, rótulos relativos
     finance.js             regras: status, saldo, 50/30/20, otimizador de cartão
     alarm.js               escada de alertas, bipe (Web Audio), notificações
-    gemini.js                  OCR com schema de resposta + conversa (Nemotron 3 Ultra)
+    ai.js                  cadeia de IA (proxy → Gemini → Groq → OpenRouter → local): chat, OCR, cache, cooldown
     localAdvisor.js        parser de frase e respostas sem IA
     persistence.js         localStorage + Firestore (SDK por import dinâmico)
     context.js             resumo financeiro enviado à IA
