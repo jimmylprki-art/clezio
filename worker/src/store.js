@@ -48,7 +48,7 @@ export function createMemoryStore() {
         .map(formView);
     },
     async listPending() {
-      return [...entries.values()].filter((e) => !e.importedAt).sort(byDue).map(ownerView);
+      return [...entries.values()].filter((e) => !e.importedAt && e.status !== "cancelled").sort(byDue).map(ownerView);
     },
     async markImported(ids, at) {
       for (const id of ids) {
@@ -63,6 +63,8 @@ export function createMemoryStore() {
         entry.status = update.status;
         entry.paidAmount = update.paidAmount;
         entry.paidAt = update.paidAt;
+        // O dono já conhece o lançamento: não volta para a caixa de entrada.
+        entry.importedAt ??= new Date().toISOString();
       }
     },
     async getPhoto(id) {
@@ -127,10 +129,19 @@ const fromRow = (row) => ({
 const COLUMNS = `id, created_at, submitted_by, kind, payee_id, payee_name, amount, due_date, method,
   description, pix_key, boleto_code, (photo IS NOT NULL) AS has_photo, imported_at, status, paid_amount, paid_at`;
 
+// Criação das tabelas uma vez por instância do Worker (não a cada pedido).
+const schemaReady = new WeakMap();
+
 export function createD1Store(db) {
   if (!db) throw new Error("D1 não configurado: falta o binding DB no wrangler.toml");
-  let ready = null;
-  const ensure = () => (ready ??= db.batch(SCHEMA.map((sql) => db.prepare(sql))));
+  const ensure = () => {
+    if (!schemaReady.has(db)) {
+      const pending = db.batch(SCHEMA.map((sql) => db.prepare(sql)));
+      schemaReady.set(db, pending);
+      pending.catch(() => schemaReady.delete(db)); // tenta de novo no próximo pedido
+    }
+    return schemaReady.get(db);
+  };
 
   return {
     async insertEntry(e) {
@@ -157,7 +168,7 @@ export function createD1Store(db) {
     async listPending() {
       await ensure();
       const { results } = await db
-        .prepare(`SELECT ${COLUMNS} FROM inbox WHERE imported_at IS NULL ORDER BY due_date, created_at LIMIT 200`)
+        .prepare(`SELECT ${COLUMNS} FROM inbox WHERE imported_at IS NULL AND status <> 'cancelled' ORDER BY due_date, created_at LIMIT 200`)
         .all();
       return results.map(fromRow).map(ownerView);
     },
@@ -173,7 +184,9 @@ export function createD1Store(db) {
       if (!updates.length) return;
       await db.batch(
         updates.map((u) =>
-          db.prepare(`UPDATE inbox SET status = ?1, paid_amount = ?2, paid_at = ?3 WHERE id = ?4`).bind(u.status, u.paidAmount, u.paidAt, u.id),
+          db
+            .prepare(`UPDATE inbox SET status = ?1, paid_amount = ?2, paid_at = ?3, imported_at = COALESCE(imported_at, ?5) WHERE id = ?4`)
+            .bind(u.status, u.paidAmount, u.paidAt, u.id, new Date().toISOString()),
         ),
       );
     },

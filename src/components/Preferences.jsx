@@ -197,14 +197,15 @@ function ExternalSection() {
       </p>
       <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
         Outra pessoa lança contas de fornecedores e da equipe por um link; elas chegam aqui como "a pagar" e o link mostra o
-        que você já pagou.
+        que você já pagou. Quem tem o link vê os lançamentos feitos por ele (valores e status) — nada além disso.
       </p>
       <form
         className="mt-2 space-y-2"
         onSubmit={(event) => {
           event.preventDefault();
           external.saveConfig({ url, ownerKey });
-          setMessage("Salvo. Buscando lançamentos…");
+          setMessage("Salvo.");
+          setTimeout(() => setMessage(""), 2500);
         }}
       >
         <Field label="Endereço do servidor" htmlFor="ext-url">

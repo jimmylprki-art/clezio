@@ -182,3 +182,55 @@ describe("dono · caixa de entrada e status", () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe("correções da revisão", () => {
+  it("chave Pix enviada para funcionário é descartada (só fornecedor leva chave pelo link)", async () => {
+    await publishPayees([{ id: "p1", name: "Ana", kind: "employee" }]);
+    const { entry } = await (await submit(validEntry({ kind: "employee", payeeId: "p1", pixKey: "chave-de-outra-pessoa" }))).json();
+    const inbox = await (await worker.fetch(ownerReq("/api/inbox"), env)).json();
+    expect(inbox.entries.find((e) => e.id === entry.id).pixKey).toBe("");
+  });
+
+  it("status enviado pelo dono tira o lançamento da caixa (não volta depois de excluído)", async () => {
+    const { entry } = await (await submit(validEntry())).json();
+    await worker.fetch(
+      ownerReq("/api/status", { method: "POST", body: JSON.stringify({ updates: [{ id: entry.id, status: "cancelled", paidAmount: 0, paidAt: null }] }) }),
+      env,
+    );
+    expect((await (await worker.fetch(ownerReq("/api/inbox"), env)).json()).entries).toHaveLength(0);
+  });
+
+  it("data impossível (30/02) é recusada", async () => {
+    const res = await submit(validEntry({ dueDate: "2026-02-30" }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).field).toBe("dueDate");
+  });
+
+  it("paidAt fora do formato é descartado", async () => {
+    const { entry } = await (await submit(validEntry())).json();
+    await worker.fetch(
+      ownerReq("/api/status", { method: "POST", body: JSON.stringify({ updates: [{ id: entry.id, status: "paid", paidAmount: 1, paidAt: "<img src=x onerror=alert(1)>" }] }) }),
+      env,
+    );
+    const [seen] = (await (await worker.fetch(formReq(`/api/entries?c=${CODE}`), env)).json()).entries;
+    expect(seen.paidAt).toBeNull();
+  });
+
+  it("erro interno nas rotas do dono responde JSON com CORS (não vira 'sem conexão')", async () => {
+    env.__TEST_STORE__.listPending = async () => {
+      throw new Error("D1 fora do ar");
+    };
+    const res = await worker.fetch(ownerReq("/api/inbox"), env);
+    expect(res.status).toBe(500);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe(SITE);
+    expect((await res.json()).error).toBe("server_error");
+  });
+
+  it("sem banco configurado: 503 com CORS para o dono", async () => {
+    delete env.__TEST_STORE__;
+    const res = await worker.fetch(ownerReq("/api/inbox"), env);
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe(SITE);
+  });
+});
+

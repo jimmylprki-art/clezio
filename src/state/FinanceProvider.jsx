@@ -21,6 +21,8 @@ import { backend, hasFirebase, loadLocal, migrateLegacy, saveLocal, saveRemote, 
 import { signInWithEmail, signOutUser, signUpWithEmail, watchAuth } from "../lib/auth.js";
 import { FinanceContext } from "./financeContext.js";
 import { useExternalSync } from "./useExternalSync.js";
+import { billStatusUpdate } from "../lib/externalInbox.js";
+import { queueStatus } from "../lib/externalSync.js";
 import Auth from "../components/Auth.jsx";
 import { mergePerson, normalizePerson, pruneFutureAutoPayments, ruleChanged, teamPaymentBill, TEAM_CATEGORY } from "../lib/team.js";
 import {
@@ -44,6 +46,8 @@ export function FinanceProvider({ children }) {
     return { ...stored, settings: { ...stored.settings, activeMonth: currentMonthKey() } };
   });
   const [now, setNow] = useState(() => Date.now());
+  // Com a nuvem: true depois do primeiro snapshot do usuário logado.
+  const [remoteLoaded, setRemoteLoaded] = useState(false);
   const [sync, setSync] = useState({
     backend,
     status: backend === "firestore" ? "connecting" : "local",
@@ -94,6 +98,7 @@ export function FinanceProvider({ children }) {
     return watchRemote(
       user.uid,
       (remote, _updatedAt) => {
+        setRemoteLoaded(true);
         const next = hydrate(remote);
         if (!next) return;
         skipSave.current = true;
@@ -116,6 +121,7 @@ export function FinanceProvider({ children }) {
       if (cancelled) return;
       setUser(nextUser);
       setAuthReady(true);
+      setRemoteLoaded(false);
       if (!nextUser) {
         setState(createInitialState({ seeded: false }));
         setSync((current) => ({ ...current, status: "connecting", error: null }));
@@ -189,7 +195,8 @@ export function FinanceProvider({ children }) {
   const activeAlerts = useMemo(() => upcomingAlerts(state.bills, new Date(now)), [state.bills, now]);
 
   /* Lançamentos feitos por outra pessoa no formulário do Worker. */
-  const external = useExternalSync(state, setState);
+  const externalReady = !hasFirebase || Boolean(user && remoteLoaded);
+  const external = useExternalSync(state, setState, externalReady);
 
   /* --------------------------------------------------------------- ações */
 
@@ -267,6 +274,10 @@ export function FinanceProvider({ children }) {
   }, []);
 
   const removeBill = useCallback((id) => {
+    // Pagamento que veio do link: o formulário passa a mostrar "Cancelado".
+    const removed = stateRef.current.bills.find((bill) => bill.id === id);
+    const cancelled = billStatusUpdate(removed, { cancelled: true });
+    if (cancelled) queueStatus([cancelled]);
     setState((prev) => ({ ...prev, bills: prev.bills.filter((bill) => bill.id !== id) }));
   }, []);
 

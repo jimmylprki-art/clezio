@@ -8,7 +8,7 @@
  *   envia o status para o formulário; sem internet, vai para a fila.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { billStatusUpdate, mergeImported, payeesForPublish } from "../lib/externalInbox.js";
+import { mergeImported, payeesForPublish, statusChanges, statusMap } from "../lib/externalInbox.js";
 import {
   createExternalClient,
   flushStatusQueue,
@@ -29,18 +29,13 @@ function workerOrigin() {
   }
 }
 
-const statusKey = (update) => `${update.status}|${update.paidAmount}|${update.paidAt ?? ""}`;
-
-function statusMap(bills) {
-  const map = new Map();
-  for (const bill of bills) {
-    const update = billStatusUpdate(bill);
-    if (update) map.set(update.id, update);
-  }
-  return map;
-}
-
-export function useExternalSync(state, setState) {
+/**
+ * `ready`: o estado é o de verdade (no modo local, sempre; com a nuvem, só
+ * depois do login e do primeiro snapshot). Antes disso nada é buscado,
+ * publicado ou enviado — senão lançamentos seriam importados num estado
+ * provisório e perdidos, e a lista de quem recebe seria apagada no Worker.
+ */
+export function useExternalSync(state, setState, ready = true) {
   const [config, setConfig] = useState(() => readExternalConfig(workerOrigin()));
   const [status, setStatus] = useState({ lastSync: null, imported: 0, error: null, pending: pendingStatusCount() });
   const client = useMemo(() => createExternalClient(config), [config]);
@@ -50,8 +45,14 @@ export function useExternalSync(state, setState) {
     stateRef.current = state;
   }, [state]);
 
+  const readyRef = useRef(ready);
+  useEffect(() => {
+    readyRef.current = ready;
+  }, [ready]);
+  const publishedRef = useRef(null);
+
   const syncNow = useCallback(async () => {
-    if (!client.configured || busy.current) return;
+    if (!client.configured || busy.current || !readyRef.current) return;
     busy.current = true;
     try {
       const entries = await client.fetchInbox();
@@ -62,8 +63,9 @@ export function useExternalSync(state, setState) {
         importedIds = mergeImported(stateRef.current, entries).importedIds;
         setState((prev) => mergeImported(prev, entries).state);
         await client.ack(importedIds);
+        // fornecedores novos entram na lista publicada pelo efeito abaixo
+        publishedRef.current = null;
       }
-      await client.publishPayees(payeesForPublish(stateRef.current.people));
       await flushStatusQueue(client);
       setStatus({ lastSync: new Date().toISOString(), imported: importedIds.length, error: null, pending: pendingStatusCount() });
     } catch (error) {
@@ -79,20 +81,19 @@ export function useExternalSync(state, setState) {
 
   /* Ao abrir, ao trocar a configuração e a cada 5 minutos. */
   useEffect(() => {
-    if (!client.configured) return undefined;
+    if (!client.configured || !ready) return undefined;
     const first = setTimeout(syncNow, 1500);
     const interval = setInterval(syncNow, SYNC_EVERY_MS);
     return () => {
       clearTimeout(first);
       clearInterval(interval);
     };
-  }, [client, syncNow]);
+  }, [client, syncNow, ready]);
 
   /* Cadastro mudou → publica a lista de quem recebe (com pequena espera). */
   const payeesJson = useMemo(() => JSON.stringify(payeesForPublish(state.people)), [state.people]);
-  const publishedRef = useRef(null);
   useEffect(() => {
-    if (!client.configured || publishedRef.current === payeesJson) return undefined;
+    if (!client.configured || !ready || publishedRef.current === payeesJson) return undefined;
     const timer = setTimeout(() => {
       client
         .publishPayees(JSON.parse(payeesJson))
@@ -104,48 +105,36 @@ export function useExternalSync(state, setState) {
         });
     }, 1200);
     return () => clearTimeout(timer);
-  }, [client, payeesJson]);
+  }, [client, payeesJson, ready]);
 
-  /* Pagamento externo mudou → status para o formulário. */
+  /* Pagamento externo mudou (baixa, desfazer) → status para o formulário.
+   * Exclusão não passa por aqui: `removeBill` põe "cancelado" na fila. */
   const previousRef = useRef(null);
   useEffect(() => {
+    if (!ready) {
+      previousRef.current = null; // estado provisório: recomeça a comparação depois
+      return;
+    }
     const current = statusMap(state.bills);
     const previous = previousRef.current;
     previousRef.current = current;
-    if (!previous) return; // primeira leitura: só registra
-    const changes = [];
-    for (const [id, update] of current) {
-      if (!previous.has(id) || statusKey(previous.get(id)) !== statusKey(update)) {
-        // recém-importado e ainda pendente: o formulário já mostra "Pendente"
-        if (!previous.has(id) && update.status === "pending") continue;
-        changes.push(update);
-      }
-    }
-    for (const [id, update] of previous) {
-      if (!current.has(id)) changes.push({ ...update, status: "cancelled", paidAt: null });
-    }
-    if (!changes.length) return;
-    queueStatus(changes);
-    if (client.configured) {
+    const changes = previous ? statusChanges(previous, current) : [];
+    if (changes.length) queueStatus(changes);
+    if (client.configured && pendingStatusCount()) {
       flushStatusQueue(client).then(() => setStatus((prev) => ({ ...prev, pending: pendingStatusCount() })));
     }
-  }, [state.bills, client]);
+  }, [state.bills, client, ready]);
 
   const saveConfig = useCallback((next) => {
     saveExternalConfig(next);
     setConfig(readExternalConfig(workerOrigin()));
   }, []);
 
+  const getLink = useCallback(() => client.getLink(), [client]);
+  const getPhoto = useCallback((id) => client.getPhoto(id), [client]);
+
   return useMemo(
-    () => ({
-      config,
-      configured: client.configured,
-      status,
-      saveConfig,
-      syncNow,
-      getLink: () => client.getLink(),
-      getPhoto: (id) => client.getPhoto(id),
-    }),
-    [config, client, status, saveConfig, syncNow],
+    () => ({ config, configured: client.configured, status, saveConfig, syncNow, getLink, getPhoto }),
+    [config, client, status, saveConfig, syncNow, getLink, getPhoto],
   );
 }

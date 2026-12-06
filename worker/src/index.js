@@ -103,7 +103,9 @@ function json(body, status, origin) {
 // Limite por IP em memória: best-effort, por instância. Protege a cota grátis
 // contra um loop no app ou alguém insistindo; não é um limite rígido.
 const hits = new Map();
-function rateLimited(ip) {
+const FORM_RATE_PER_MINUTE = 30;
+
+function rateLimited(ip, limit = RATE_PER_MINUTE) {
   const now = Date.now();
   const entry = hits.get(ip) ?? { count: 0, resetAt: now + 60_000 };
   if (now > entry.resetAt) {
@@ -113,7 +115,7 @@ function rateLimited(ip) {
   entry.count += 1;
   hits.set(ip, entry);
   if (hits.size > 5000) hits.clear();
-  return entry.count > RATE_PER_MINUTE;
+  return entry.count > limit;
 }
 
 function parseLenientJSON(text) {
@@ -242,18 +244,34 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (path === "/lancar" || path.startsWith("/lancar/") || path.startsWith("/api/")) {
+      // Erros também levam CORS para o site do dono: senão o navegador
+      // mostra "sem conexão" quando o problema é configuração ou limite.
+      const siteOrigin = originAllowed(request.headers.get("Origin") || "", env);
+      const fail = (error, status) =>
+        new Response(JSON.stringify({ error }), {
+          status,
+          headers: {
+            "Content-Type": "application/json",
+            ...(siteOrigin ? { "Access-Control-Allow-Origin": siteOrigin, Vary: "Origin" } : {}),
+          },
+        });
       const ip = request.headers.get("CF-Connecting-IP");
-      if (request.method === "POST" && ip && rateLimited(ip)) {
-        return new Response(JSON.stringify({ error: "rate_limited" }), { status: 429, headers: { "Content-Type": "application/json" } });
+      if (request.method === "POST" && path === "/api/inbox" && ip && rateLimited(`form:${ip}`, FORM_RATE_PER_MINUTE)) {
+        return fail("rate_limited", 429);
       }
       let store;
       try {
         store = env.__TEST_STORE__ ?? createD1Store(env.DB);
       } catch {
-        return new Response(JSON.stringify({ error: "storage_not_configured" }), { status: 503, headers: { "Content-Type": "application/json" } });
+        return fail("storage_not_configured", 503);
       }
-      const response = await handleInbox(request, env, store, { siteOrigin: (o) => (o ? originAllowed(o, env) : null) });
-      if (response) return response;
+      try {
+        const response = await handleInbox(request, env, store, { siteOrigin: (o) => (o ? originAllowed(o, env) : null) });
+        if (response) return response;
+      } catch (error) {
+        console.log(`clezio-ia: erro em ${path}: ${String(error?.message ?? error).slice(0, 120)}`);
+        return fail("server_error", 500);
+      }
     }
 
     const origin = allowedOrigin(request, env);

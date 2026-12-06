@@ -45,7 +45,7 @@ const todayISO = () => { const d = new Date(); return d.getFullYear() + "-" + pa
 const dmy = (iso) => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : "";
 const KIND = { supplier: "Fornecedor", employee: "Funcionário", freelancer: "Freelancer" };
 const METHOD = { pix: "Pix", boleto: "Boleto", dinheiro: "Dinheiro", transferencia: "Transferência" };
-let payees = [], kind = "supplier", method = "pix", photo = null, filter = "open";
+let payees = [], kind = "supplier", method = "pix", photo = null, filter = "open", autoKey = "";
 
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
@@ -65,12 +65,16 @@ function onPayee() {
   const p = payees.find((x) => x.id === $("#payee").value);
   $("#newNameWrap").classList.toggle("hidden", kind !== "supplier" || Boolean(p));
   if (p && p.preferredMethod) { method = p.preferredMethod; setSeg("#method", method); }
-  if (p && p.pixKey && !$("#pixKey").value) $("#pixKey").value = p.pixKey;
+  // Troca a chave preenchida automaticamente; nunca a que a pessoa digitou.
+  const field = $("#pixKey");
+  if (!field.value || field.value === autoKey) { autoKey = (p && p.pixKey) || ""; field.value = autoKey; }
   onMethod();
 }
 
 function onMethod() {
-  $("#pixWrap").classList.toggle("hidden", method !== "pix");
+  // Chave Pix de funcionário/freelancer vem do cadastro do dono, não do link.
+  $("#pixWrap").classList.toggle("hidden", method !== "pix" || kind !== "supplier");
+  $("#staffPix").classList.toggle("hidden", method !== "pix" || kind === "supplier");
   $("#boletoWrap").classList.toggle("hidden", method !== "boleto");
 }
 
@@ -105,7 +109,7 @@ async function loadEntries() {
     if (!shown.length) { box.innerHTML = '<p class="empty">' + (filter === "open" ? "Nada pendente. ✓" : "Nada por aqui ainda.") + "</p>"; return; }
     box.innerHTML = '<ul class="list">' + shown.map((e) => {
       const late = (e.status === "pending" || e.status === "partial") && e.dueDate < today;
-      const pill = e.status === "paid" ? '<span class="pill s-paid">Pago em ' + dmy((e.paidAt || "").slice(0, 10)) + "</span>"
+      const pill = e.status === "paid" ? '<span class="pill s-paid">Pago' + (e.paidAt ? " em " + esc(dmy(e.paidAt.slice(0, 10))) : "") + "</span>"
         : e.status === "partial" ? '<span class="pill s-partial">Pago em parte · ' + brl(e.paidAmount) + "</span>"
         : e.status === "cancelled" ? '<span class="pill s-cancelled">Cancelado</span>'
         : late ? '<span class="pill s-late">Atrasado</span>' : '<span class="pill s-pending">Pendente</span>';
@@ -151,8 +155,9 @@ async function submit(ev) {
 
 function resetForm() {
   ["#amount", "#desc", "#pixKey", "#boleto", "#newName"].forEach((s) => ($(s).value = ""));
-  $("#due").value = todayISO(); photo = null; $("#preview").innerHTML = ""; $("#photo").value = "";
+  $("#due").value = todayISO(); photo = null; autoKey = ""; $("#preview").innerHTML = ""; $("#photo").value = "";
   $("#done").classList.add("hidden"); $("#form").classList.remove("hidden");
+  renderPayees();
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -216,7 +221,8 @@ export function formPage() {
         <button type="button" data-v="dinheiro">Dinheiro</button>
         <button type="button" data-v="transferencia">Transferência</button>
       </div>
-      <div id="pixWrap"><label for="pixKey">Chave Pix</label><input id="pixKey" maxlength="120" placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"></div>
+      <div id="pixWrap"><label for="pixKey">Chave Pix do fornecedor</label><input id="pixKey" maxlength="120" placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"></div>
+      <p id="staffPix" class="hint hidden">A chave Pix de funcionários e freelancers fica no cadastro do Clézio.</p>
       <div id="boletoWrap" class="hidden"><label for="boleto">Linha digitável do boleto</label><input id="boleto" inputmode="numeric" maxlength="120"></div>
 
       <label for="desc">Descrição</label>

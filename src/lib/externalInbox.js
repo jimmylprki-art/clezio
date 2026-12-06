@@ -133,3 +133,35 @@ export function payeesForPublish(people) {
       ...(person.kind === "supplier" && person.pixKey ? { pixKey: person.pixKey } : {}),
     }));
 }
+
+const statusKey = (update) => `${update.status}|${update.paidAmount}|${update.paidAt ?? ""}`;
+
+/** Mapa externalId → status atual, a partir dos pagamentos do estado. */
+export function statusMap(bills) {
+  const map = new Map();
+  for (const bill of bills ?? []) {
+    const update = billStatusUpdate(bill);
+    if (update) map.set(update.id, update);
+  }
+  return map;
+}
+
+/**
+ * O que mudou entre duas leituras e precisa ir para o formulário.
+ * Pagamento que SUMIU não vira "cancelado" aqui: sair da conta, reiniciar ou
+ * trocar de estado também somem com tudo. Cancelado só sai da ação de excluir.
+ * Recém-importado e ainda pendente também não vai: o formulário já mostra.
+ */
+export function statusChanges(previous, current) {
+  const changes = [];
+  for (const [id, update] of current) {
+    const before = previous.get(id);
+    if (!before) {
+      if (update.status !== "pending") changes.push(update);
+      continue;
+    }
+    if (statusKey(before) !== statusKey(update)) changes.push(update);
+  }
+  return changes;
+}
+

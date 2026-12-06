@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyPayment } from "../finance.js";
-import { billStatusUpdate, entryToBill, mergeImported, payeesForPublish } from "../externalInbox.js";
+import { billStatusUpdate, entryToBill, mergeImported, payeesForPublish, statusChanges } from "../externalInbox.js";
 import { isTeamBill, normalizePerson, teamPaymentBill } from "../team.js";
 import { createInitialState, hydrate, normalizeBill } from "../../state/initialState.js";
 
@@ -149,5 +149,23 @@ describe("payeesForPublish", () => {
       { id: "p1", name: "Ana", kind: "employee", preferredMethod: "pix" },
       { id: "s1", name: "Boa Safra", kind: "supplier", preferredMethod: "boleto", pixKey: "boasafra@exemplo.com" },
     ]);
+  });
+});
+
+describe("statusChanges · o que vai para o formulário", () => {
+  const up = (id, status, paidAmount = 0, paidAt = null) => ({ id, status, paidAmount, paidAt });
+  const map = (...items) => new Map(items.map((u) => [u.id, u]));
+
+  it("pagamento que sumiu do estado (sair da conta, reiniciar) NÃO vira cancelado", () => {
+    expect(statusChanges(map(up("a", "pending"), up("b", "paid", 10, "x")), map())).toEqual([]);
+  });
+
+  it("recém-importado e pendente não é reenviado; mudança de status é", () => {
+    const changes = statusChanges(map(up("a", "pending")), map(up("a", "paid", 10, "2026-12-06T10:00:00"), up("b", "pending")));
+    expect(changes).toEqual([up("a", "paid", 10, "2026-12-06T10:00:00")]);
+  });
+
+  it("baixa desfeita volta a pendente", () => {
+    expect(statusChanges(map(up("a", "paid", 10, "x")), map(up("a", "pending")))).toEqual([up("a", "pending")]);
   });
 });

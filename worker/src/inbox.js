@@ -20,6 +20,17 @@ const MAX_PHOTO = 550_000;
 
 const text = (value, max) => String(value ?? "").trim().slice(0, max);
 
+/** "2026-02-30" não existe: confere ida e volta em vez de confiar no Date.parse. */
+function isRealDate(iso) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return false;
+  const [, y, m, d] = match.map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
+const STAMP = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/;
+
 /** Comparação em tempo constante: não revela quantos caracteres batem. */
 export function safeEqual(a, b) {
   const x = String(a ?? "");
@@ -44,6 +55,9 @@ const html = (body, status = 200) =>
       "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer",
       "X-Frame-Options": "DENY",
+      // Página só roda o próprio script e fala com o próprio Worker.
+      "Content-Security-Policy":
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     },
   });
 
@@ -77,9 +91,7 @@ export function validateEntry(body, payees, now = new Date()) {
   if (!(amount > 0) || amount > 10_000_000) return { error: "invalid", field: "amount" };
 
   const dueDate = String(body.dueDate ?? "");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || Number.isNaN(Date.parse(`${dueDate}T12:00:00`))) {
-    return { error: "invalid", field: "dueDate" };
-  }
+  if (!isRealDate(dueDate)) return { error: "invalid", field: "dueDate" };
 
   const method = body.method;
   if (!METHODS.includes(method)) return { error: "invalid", field: "method" };
@@ -100,7 +112,9 @@ export function validateEntry(body, payees, now = new Date()) {
       dueDate,
       method,
       description: text(body.description, 200),
-      pixKey: method === "pix" ? text(body.pixKey, 120) : "",
+      // Chave Pix pelo link só para fornecedor: a de funcionário/freelancer vem do
+      // cadastro do dono, para ninguém trocar a chave de quem vai receber.
+      pixKey: method === "pix" && kind === "supplier" ? text(body.pixKey, 120) : "",
       boletoCode: method === "boleto" ? text(body.boletoCode, 120).replace(/[^\d .]/g, "") : "",
       photo,
       hasPhoto: Boolean(photo),
@@ -146,7 +160,7 @@ function sanitizeStatus(list) {
       id: u.id.slice(0, 80),
       status: u.status,
       paidAmount: Math.max(0, Math.round((Number(u.paidAmount) || 0) * 100) / 100),
-      paidAt: u.paidAt ? String(u.paidAt).slice(0, 25) : null,
+      paidAt: u.paidAt && STAMP.test(String(u.paidAt)) ? String(u.paidAt) : null,
     }));
 }
 
@@ -220,7 +234,13 @@ export async function handleInbox(request, env, store, { siteOrigin }) {
       return reply({ ok: true, count: updates.length }, 200, headers);
     }
     if (path.startsWith("/api/photo/") && request.method === "GET") {
-      const photo = await store.getPhoto(decodeURIComponent(path.slice("/api/photo/".length)));
+      let id = "";
+      try {
+        id = decodeURIComponent(path.slice("/api/photo/".length));
+      } catch {
+        return reply({ error: "not_found" }, 404, headers);
+      }
+      const photo = await store.getPhoto(id);
       return photo ? reply({ photo }, 200, headers) : reply({ error: "not_found" }, 404, headers);
     }
     if (path === "/api/link" && request.method === "GET") {

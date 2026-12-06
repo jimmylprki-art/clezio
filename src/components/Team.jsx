@@ -209,13 +209,13 @@ function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, on
               <p className="mb-2 text-xs font-bold text-primary-dark">Falta pagar</p>
               <ul className="space-y-2">
                 {pending.map((bill) => (
-                  <PendingRow key={bill.id} bill={bill} onPay={() => onPay(bill)} onPhoto={() => onPhoto(bill)} />
+                  <PendingRow key={bill.id} bill={bill} person={person} onPay={() => onPay(bill)} onPhoto={() => onPhoto(bill)} />
                 ))}
               </ul>
             </section>
           ) : null}
 
-          <History bills={summary.bills} onReopen={actions.reopenBill} onDelete={actions.removeBill} onPhoto={onPhoto} />
+          <History bills={summary.bills} person={person} onReopen={actions.reopenBill} onDelete={actions.removeBill} onPhoto={onPhoto} />
 
           <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
             <Button size="sm" variant="secondary" onClick={onEdit}>
@@ -248,11 +248,25 @@ function Info({ label, value }) {
   );
 }
 
-function ExternalInfo({ bill, onPhoto }) {
-  const [copied, setCopied] = useState(false);
+function ExternalInfo({ bill, person, onPhoto }) {
+  const [copied, setCopied] = useState("");
   const meta = bill.externalMeta;
   if (!meta) return null;
-  const code = meta.method === "boleto" ? meta.boletoCode : meta.method === "pix" ? meta.pixKey : "";
+  // Para pagar, vale a chave do SEU cadastro; a do lançamento só se não houver.
+  const registeredKey = person?.pixKey ?? "";
+  const submittedKey = meta.pixKey ?? "";
+  const pixKey = registeredKey || submittedKey;
+  const keyDiffers = Boolean(registeredKey && submittedKey && registeredKey.trim() !== submittedKey.trim());
+  const code = meta.method === "boleto" ? meta.boletoCode : meta.method === "pix" ? pixKey : "";
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied("copiado!");
+    } catch {
+      setCopied("não deu para copiar — selecione o texto");
+    }
+    setTimeout(() => setCopied(""), 2500);
+  };
   return (
     <div className="mt-1 space-y-1">
       <p className="inline-flex items-center gap-1 text-[10px] text-slate-500">
@@ -264,15 +278,11 @@ function ExternalInfo({ bill, onPhoto }) {
         {code ? (
           <button
             type="button"
-            onClick={() =>
-              navigator.clipboard?.writeText(code).then(() => {
-                setCopied(true);
-              })
-            }
+            onClick={copy}
             className="inline-flex max-w-full items-center gap-1 rounded-lg bg-white px-2 py-1 text-[10px] font-semibold text-primary ring-1 ring-primary/10"
           >
             <Copy className="size-3 shrink-0" />
-            <span className="truncate">{copied ? "copiado!" : `${meta.method === "boleto" ? "Boleto" : "Pix"}: ${code}`}</span>
+            <span className="truncate select-all">{copied || `${meta.method === "boleto" ? "Boleto" : "Pix"}: ${code}`}</span>
           </button>
         ) : null}
         {meta.hasPhoto ? (
@@ -285,11 +295,16 @@ function ExternalInfo({ bill, onPhoto }) {
           </button>
         ) : null}
       </div>
+      {keyDiffers ? (
+        <p className="rounded-lg bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">
+          Atenção: o lançamento trouxe outra chave Pix ({submittedKey}). Confira antes de pagar — a do cadastro é a mostrada acima.
+        </p>
+      ) : null}
     </div>
   );
 }
 
-function PendingRow({ bill, onPay, onPhoto }) {
+function PendingRow({ bill, person, onPay, onPhoto }) {
   const days = daysUntil(bill.dueDate);
   const isPix = !bill.paymentMethod || bill.paymentMethod === "pix";
   return (
@@ -305,7 +320,7 @@ function PendingRow({ bill, onPay, onPhoto }) {
           <CheckCircle2 className="size-4" /> {isPix ? "Pix pago" : "Pago"}
         </Button>
       </div>
-      <ExternalInfo bill={bill} onPhoto={onPhoto} />
+      <ExternalInfo bill={bill} person={person} onPhoto={onPhoto} />
     </li>
   );
 }
@@ -313,6 +328,7 @@ function PendingRow({ bill, onPay, onPhoto }) {
 /** Foto da nota: buscada no servidor só quando aberta; não fica salva no aparelho. */
 function PhotoModal({ bill, onClose }) {
   const { external } = useFinance();
+  const getPhoto = external.getPhoto;
   const [photo, setPhoto] = useState(null);
   const [error, setError] = useState("");
   const externalId = bill?.externalId;
@@ -320,14 +336,13 @@ function PhotoModal({ bill, onClose }) {
   useEffect(() => {
     if (!externalId) return undefined;
     let alive = true;
-    external
-      .getPhoto(externalId)
+    getPhoto(externalId)
       .then((value) => alive && setPhoto(value))
       .catch(() => alive && setError("Não consegui buscar a foto. Confira a conexão e a chave em Preferências."));
     return () => {
       alive = false;
     };
-  }, [externalId, external]);
+  }, [externalId, getPhoto]);
 
   return (
     <Modal open={Boolean(bill)} title="Nota" description={bill ? `${bill.creditor} · ${brl(bill.totalAmount)}` : ""} onClose={onClose}>
@@ -340,7 +355,7 @@ function PhotoModal({ bill, onClose }) {
   );
 }
 
-function History({ bills, onReopen, onDelete, onPhoto }) {
+function History({ bills, person, onReopen, onDelete, onPhoto }) {
   if (!bills.length) {
     return <p className="text-[11px] text-slate-400">Nenhum pagamento registrado ainda.</p>;
   }
@@ -360,7 +375,7 @@ function History({ bills, onReopen, onDelete, onPhoto }) {
                 </div>
                 <Badge tone={STATUS_TONE[status]}>{BILL_STATUS_LABELS[status]}</Badge>
               </div>
-              {status === "paid" ? <ExternalInfo bill={bill} onPhoto={() => onPhoto(bill)} /> : null}
+              {status === "paid" ? <ExternalInfo bill={bill} person={person} onPhoto={() => onPhoto(bill)} /> : null}
               {history.length ? (
                 <ul className="mt-1 space-y-0.5">
                   {history.map((payment, index) => (
