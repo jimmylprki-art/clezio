@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
-import { BellRing, CheckCircle2, ChevronDown, ChevronUp, Pencil, Plus, Repeat, Trash2, UserRound, Users, Wallet } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { BellRing, CheckCircle2, ChevronDown, ChevronUp, Copy, FileImage, Pencil, Plus, Repeat, Send, Trash2, Truck, UserRound, Users, Wallet } from "lucide-react";
 import { BILL_STATUS_LABELS, billRemaining, billStatus, isBillSettled } from "../lib/finance.js";
 import { brl, currentMonthKey, dayLabel, dueLabel, daysUntil, parseMoney, todayISO } from "../lib/format.js";
 import {
   FREQUENCIES,
+  PAYMENT_METHODS,
   PERSON_KINDS,
   PIX_KEY_TYPES,
   WEEKDAYS,
@@ -18,6 +19,13 @@ import { Badge, Button, Card, EmptyState, Field, IconButton, Input, Modal, Money
 
 const STATUS_TONE = { pending: "sky", partial: "warn", paid: "success" };
 const kindLabel = (kind) => PERSON_KINDS.find((k) => k.id === kind)?.label ?? "Funcionário";
+const KIND_TONE = { employee: "primary", freelancer: "sky", supplier: "warn" };
+const methodLabel = (method) => PAYMENT_METHODS.find((m) => m.id === method)?.label ?? "Pix";
+const FILTERS = [
+  { id: "all", label: "Todos" },
+  { id: "team", label: "Equipe" },
+  { id: "supplier", label: "Fornecedores" },
+];
 const pixLabel = (type) => PIX_KEY_TYPES.find((t) => t.id === type)?.label ?? "Pix";
 
 /** "2026-12-05T10:00:00" → "05/12/2026 às 10:00" */
@@ -28,17 +36,30 @@ function stampLabel(stamp) {
   return `${d}/${m}/${y}${time ? ` às ${time.slice(0, 5)}` : ""}`;
 }
 
+/** Instante em UTC (ISO com Z) → "06/12/2026 às 13:30" no horário do aparelho. */
+function instantLabel(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} às ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export default function Team() {
   const { people, bills, actions } = useFinance();
   const [editing, setEditing] = useState(null); // null | "new" | person
   const [openId, setOpenId] = useState(null);
   const [payTarget, setPayTarget] = useState(null);
+  const [filter, setFilter] = useState("all");
+  const [photoBill, setPhotoBill] = useState(null);
 
   const monthKey = currentMonthKey();
   const totals = useMemo(() => teamTotals(people, bills, monthKey), [people, bills, monthKey]);
   const sorted = useMemo(
-    () => [...people].sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "pt-BR")),
-    [people],
+    () =>
+      people
+        .filter((person) => filter === "all" || (filter === "supplier" ? person.kind === "supplier" : person.kind !== "supplier"))
+        .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "pt-BR")),
+    [people, filter],
   );
 
   return (
@@ -46,7 +67,7 @@ export default function Team() {
       <Card className="bg-gradient-to-br from-primary-dark to-primary text-white ring-0">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-semibold tracking-[0.18em] text-white/60 uppercase">Equipe · falta pagar</p>
+            <p className="text-[11px] font-semibold tracking-[0.18em] text-white/60 uppercase">Equipe e fornecedores · falta pagar</p>
             <Money value={totals.pending} className="mt-1 block text-3xl font-extrabold" />
             <p className="text-xs text-white/70">
               {totals.pendingPeople
@@ -55,19 +76,34 @@ export default function Team() {
             </p>
           </div>
           <Button variant="secondary" size="sm" onClick={() => setEditing("new")}>
-            <Plus className="size-4" /> Pessoa
+            <Plus className="size-4" /> Cadastrar
           </Button>
         </div>
         <p className="mt-3 rounded-2xl bg-white/10 px-3 py-2 text-[11px] text-white/80">
-          Pago neste mês: <Money value={totals.paidInMonth} className="font-semibold text-white" /> · só registro — o Pix é feito no app do banco.
+          Pago neste mês: <Money value={totals.paidInMonth} className="font-semibold text-white" /> · só registro — o pagamento é feito no app do banco.
         </p>
       </Card>
+
+      {people.length ? (
+        <div className="flex gap-1 rounded-2xl bg-white p-1 ring-1 ring-primary/5">
+          {FILTERS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => setFilter(option.id)}
+              className={`flex-1 rounded-xl px-3 py-2 text-xs font-semibold transition ${filter === option.id ? "bg-primary text-white" : "text-slate-500 hover:text-primary"}`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       {sorted.length === 0 ? (
         <EmptyState
           icon={Users}
-          title="Nenhuma pessoa cadastrada"
-          description="Cadastre funcionários e freelancers com a chave Pix para registrar pagamentos e receber alarme do que falta pagar."
+          title={people.length ? "Ninguém neste filtro" : "Ninguém cadastrado"}
+          description="Cadastre funcionários, freelancers e fornecedores com a chave Pix. Contas lançadas pelo link também aparecem aqui."
           action={
             <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
               <Plus className="size-4" /> Adicionar pessoa
@@ -86,6 +122,7 @@ export default function Team() {
               onToggle={() => setOpenId((current) => (current === person.id ? null : person.id))}
               onEdit={() => setEditing(person)}
               onPay={setPayTarget}
+              onPhoto={setPhotoBill}
               actions={actions}
             />
           ))}
@@ -110,14 +147,15 @@ export default function Team() {
       <PaymentModal
         key={payTarget?.id ?? "none"}
         bill={payTarget}
-        title="Registrar Pix pago"
+        title={payTarget?.paymentMethod && payTarget.paymentMethod !== "pix" ? "Registrar pagamento" : "Registrar Pix pago"}
         onClose={() => setPayTarget(null)}
       />
+      <PhotoModal key={photoBill?.id ?? "none-photo"} bill={photoBill} onClose={() => setPhotoBill(null)} />
     </div>
   );
 }
 
-function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, actions }) {
+function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, onPhoto, actions }) {
   const summary = useMemo(() => personSummary(person, bills, monthKey), [person, bills, monthKey]);
   const recurrence = recurrenceLabel(person);
   const pending = summary.bills.filter((bill) => !isBillSettled(bill));
@@ -127,12 +165,12 @@ function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, ac
       <button type="button" onClick={onToggle} className="flex w-full items-start justify-between gap-3 text-left" aria-expanded={open}>
         <div className="flex min-w-0 items-start gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
-            <UserRound className="size-5" aria-hidden />
+            {person.kind === "supplier" ? <Truck className="size-5" aria-hidden /> : <UserRound className="size-5" aria-hidden />}
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <p className="truncate text-sm font-bold text-primary-dark">{person.name}</p>
-              <Badge tone={person.kind === "freelancer" ? "sky" : "primary"}>{kindLabel(person.kind)}</Badge>
+              <Badge tone={KIND_TONE[person.kind] ?? "primary"}>{kindLabel(person.kind)}</Badge>
               {person.active ? null : <Badge>inativo</Badge>}
             </div>
             <p className="mt-0.5 truncate text-[11px] text-slate-500">
@@ -171,13 +209,13 @@ function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, ac
               <p className="mb-2 text-xs font-bold text-primary-dark">Falta pagar</p>
               <ul className="space-y-2">
                 {pending.map((bill) => (
-                  <PendingRow key={bill.id} bill={bill} onPay={() => onPay(bill)} />
+                  <PendingRow key={bill.id} bill={bill} onPay={() => onPay(bill)} onPhoto={() => onPhoto(bill)} />
                 ))}
               </ul>
             </section>
           ) : null}
 
-          <History bills={summary.bills} onReopen={actions.reopenBill} onDelete={actions.removeBill} />
+          <History bills={summary.bills} onReopen={actions.reopenBill} onDelete={actions.removeBill} onPhoto={onPhoto} />
 
           <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
             <Button size="sm" variant="secondary" onClick={onEdit}>
@@ -210,24 +248,99 @@ function Info({ label, value }) {
   );
 }
 
-function PendingRow({ bill, onPay }) {
-  const days = daysUntil(bill.dueDate);
+function ExternalInfo({ bill, onPhoto }) {
+  const [copied, setCopied] = useState(false);
+  const meta = bill.externalMeta;
+  if (!meta) return null;
+  const code = meta.method === "boleto" ? meta.boletoCode : meta.method === "pix" ? meta.pixKey : "";
   return (
-    <li className="flex items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3 py-2">
-      <div className="min-w-0">
-        <p className="truncate text-xs font-semibold text-slate-700">{bill.notes || "Pagamento"}</p>
-        <p className={`inline-flex items-center gap-1 text-[10px] font-semibold ${days < 0 ? "text-red-600" : days <= 3 ? "text-amber-600" : "text-slate-400"}`}>
-          <BellRing className="size-3" /> {dueLabel(bill.dueDate)} · {brl(billRemaining(bill))}
-        </p>
+    <div className="mt-1 space-y-1">
+      <p className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+        <Send className="size-3" /> lançado por {meta.submittedBy || "funcionário"} em {instantLabel(meta.createdAt)}
+        {" · "}
+        {methodLabel(meta.method)}
+      </p>
+      <div className="flex flex-wrap gap-1">
+        {code ? (
+          <button
+            type="button"
+            onClick={() =>
+              navigator.clipboard?.writeText(code).then(() => {
+                setCopied(true);
+              })
+            }
+            className="inline-flex max-w-full items-center gap-1 rounded-lg bg-white px-2 py-1 text-[10px] font-semibold text-primary ring-1 ring-primary/10"
+          >
+            <Copy className="size-3 shrink-0" />
+            <span className="truncate">{copied ? "copiado!" : `${meta.method === "boleto" ? "Boleto" : "Pix"}: ${code}`}</span>
+          </button>
+        ) : null}
+        {meta.hasPhoto ? (
+          <button
+            type="button"
+            onClick={onPhoto}
+            className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[10px] font-semibold text-primary ring-1 ring-primary/10"
+          >
+            <FileImage className="size-3" /> Ver nota
+          </button>
+        ) : null}
       </div>
-      <Button size="sm" variant="success" onClick={onPay}>
-        <CheckCircle2 className="size-4" /> Pix pago
-      </Button>
+    </div>
+  );
+}
+
+function PendingRow({ bill, onPay, onPhoto }) {
+  const days = daysUntil(bill.dueDate);
+  const isPix = !bill.paymentMethod || bill.paymentMethod === "pix";
+  return (
+    <li className="rounded-2xl bg-slate-50 px-3 py-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-xs font-semibold text-slate-700">{bill.notes || "Pagamento"}</p>
+          <p className={`inline-flex items-center gap-1 text-[10px] font-semibold ${days < 0 ? "text-red-600" : days <= 3 ? "text-amber-600" : "text-slate-400"}`}>
+            <BellRing className="size-3" /> {dueLabel(bill.dueDate)} · {brl(billRemaining(bill))}
+          </p>
+        </div>
+        <Button size="sm" variant="success" onClick={onPay} className="shrink-0">
+          <CheckCircle2 className="size-4" /> {isPix ? "Pix pago" : "Pago"}
+        </Button>
+      </div>
+      <ExternalInfo bill={bill} onPhoto={onPhoto} />
     </li>
   );
 }
 
-function History({ bills, onReopen, onDelete }) {
+/** Foto da nota: buscada no servidor só quando aberta; não fica salva no aparelho. */
+function PhotoModal({ bill, onClose }) {
+  const { external } = useFinance();
+  const [photo, setPhoto] = useState(null);
+  const [error, setError] = useState("");
+  const externalId = bill?.externalId;
+
+  useEffect(() => {
+    if (!externalId) return undefined;
+    let alive = true;
+    external
+      .getPhoto(externalId)
+      .then((value) => alive && setPhoto(value))
+      .catch(() => alive && setError("Não consegui buscar a foto. Confira a conexão e a chave em Preferências."));
+    return () => {
+      alive = false;
+    };
+  }, [externalId, external]);
+
+  return (
+    <Modal open={Boolean(bill)} title="Nota" description={bill ? `${bill.creditor} · ${brl(bill.totalAmount)}` : ""} onClose={onClose}>
+      {photo ? (
+        <img src={photo} alt={`Nota de ${bill?.creditor ?? ""}`} className="w-full rounded-2xl ring-1 ring-slate-200" />
+      ) : (
+        <p className="py-8 text-center text-sm text-slate-500">{error || "Carregando…"}</p>
+      )}
+    </Modal>
+  );
+}
+
+function History({ bills, onReopen, onDelete, onPhoto }) {
   if (!bills.length) {
     return <p className="text-[11px] text-slate-400">Nenhum pagamento registrado ainda.</p>;
   }
@@ -247,11 +360,14 @@ function History({ bills, onReopen, onDelete }) {
                 </div>
                 <Badge tone={STATUS_TONE[status]}>{BILL_STATUS_LABELS[status]}</Badge>
               </div>
+              {status === "paid" ? <ExternalInfo bill={bill} onPhoto={() => onPhoto(bill)} /> : null}
               {history.length ? (
                 <ul className="mt-1 space-y-0.5">
                   {history.map((payment, index) => (
                     <li key={index} className="flex justify-between text-[11px] text-emerald-700">
-                      <span>Pix registrado {stampLabel(payment.date)}</span>
+                      <span>
+                        {bill.paymentMethod && bill.paymentMethod !== "pix" ? "Pago" : "Pix registrado"} {stampLabel(payment.date)}
+                      </span>
                       <span className="font-semibold">{brl(payment.amount)}</span>
                     </li>
                   ))}
@@ -338,6 +454,7 @@ const EMPTY_PERSON = {
   paymentDay: 5,
   weekday: 5,
   weekdays: [1, 2, 3, 4, 5],
+  preferredMethod: "pix",
 };
 
 function PersonFormModal({ person, open, onClose, onSave }) {
@@ -365,8 +482,8 @@ function PersonFormModal({ person, open, onClose, onSave }) {
   return (
     <Modal
       open={open}
-      title={person ? "Editar cadastro" : "Nova pessoa"}
-      description="Funcionário ou freelancer. Os dados ficam só no seu app."
+      title={person ? "Editar cadastro" : "Novo cadastro"}
+      description="Funcionário, freelancer ou fornecedor. Os dados ficam só no seu app."
       onClose={onClose}
       footer={
         <>
@@ -393,8 +510,23 @@ function PersonFormModal({ person, open, onClose, onSave }) {
               ))}
             </Select>
           </Field>
-          <Field label="Função">
-            <Input value={form.role} onChange={(event) => update({ role: event.target.value })} placeholder="Cozinha, entregas…" />
+          <Field label={form.kind === "supplier" ? "O que fornece" : "Função"}>
+            <Input
+              value={form.role}
+              onChange={(event) => update({ role: event.target.value })}
+              placeholder={form.kind === "supplier" ? "Verduras, carnes, manutenção…" : "Atendimento, entregas…"}
+            />
+          </Field>
+        </div>
+        <div>
+          <Field label="Forma de pagamento preferida">
+            <Select value={form.preferredMethod} onChange={(event) => update({ preferredMethod: event.target.value })}>
+              {PAYMENT_METHODS.map((method) => (
+                <option key={method.id} value={method.id}>
+                  {method.label}
+                </option>
+              ))}
+            </Select>
           </Field>
         </div>
         <div className="grid grid-cols-[2fr_3fr] gap-2">

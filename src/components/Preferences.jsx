@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BellRing, Check, Eye, EyeOff, RefreshCw, ShieldCheck, Sparkles, Volume2, Wallet } from "lucide-react";
+import { BellRing, Check, Copy, Eye, EyeOff, Inbox, RefreshCw, ShieldCheck, Sparkles, Volume2, Wallet } from "lucide-react";
 import { backend } from "../lib/persistence.js";
 import { isAiEnabled, usesProxy } from "../lib/ai.js";
 import { brl, parseMoney } from "../lib/format.js";
@@ -93,6 +93,8 @@ export default function Preferences({ open, onClose }) {
         </p>
       </div>
 
+      <ExternalSection />
+
       <div className="flex items-start gap-2">
         <Volume2 className="mt-0.5 size-4 shrink-0 text-slate-400" />
         <p className="flex-1 text-[11px] text-slate-500">
@@ -161,3 +163,86 @@ function Toggle({ icon: Icon, title, description, checked, onChange }) {
     </button>
   );
 }
+
+/** Lançamentos externos: chave do dono, link do funcionário e status da sincronização. */
+function ExternalSection() {
+  const { external } = useFinance();
+  const [url, setUrl] = useState(external.config.url);
+  const [ownerKey, setOwnerKey] = useState(external.config.ownerKey);
+  const [link, setLink] = useState("");
+  const [message, setMessage] = useState("");
+  const dirty = url !== external.config.url || ownerKey !== external.config.ownerKey;
+  const { status } = external;
+
+  const copyLink = async () => {
+    setMessage("");
+    try {
+      const value = await external.getLink();
+      setLink(value);
+      if (navigator.share) {
+        await navigator.share({ title: "Lançar conta · Clézio", url: value }).catch(() => {});
+      } else {
+        await navigator.clipboard.writeText(value);
+        setMessage("Link copiado. Mande para quem vai lançar as contas.");
+      }
+    } catch {
+      setMessage("Não consegui buscar o link. Confira o endereço e a chave.");
+    }
+  };
+
+  return (
+    <div className="rounded-2xl bg-slate-50 p-3">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
+        <Inbox className="size-3.5" /> Lançamentos externos
+      </p>
+      <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+        Outra pessoa lança contas de fornecedores e da equipe por um link; elas chegam aqui como "a pagar" e o link mostra o
+        que você já pagou.
+      </p>
+      <form
+        className="mt-2 space-y-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          external.saveConfig({ url, ownerKey });
+          setMessage("Salvo. Buscando lançamentos…");
+        }}
+      >
+        <Field label="Endereço do servidor" htmlFor="ext-url">
+          <Input id="ext-url" inputMode="url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://clezio-ia….workers.dev" />
+        </Field>
+        <Field label="Chave do dono" htmlFor="ext-key" hint="A mesma do OWNER_KEY do servidor. Fica só neste aparelho.">
+          <Input id="ext-key" type="password" autoComplete="off" value={ownerKey} onChange={(event) => setOwnerKey(event.target.value)} />
+        </Field>
+        {dirty ? (
+          <Button type="submit" size="sm" className="w-full">
+            Salvar
+          </Button>
+        ) : null}
+      </form>
+
+      {external.configured ? (
+        <>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Button size="sm" variant="secondary" onClick={() => external.syncNow()}>
+              <RefreshCw className="size-3.5" /> Buscar agora
+            </Button>
+            <Button size="sm" onClick={copyLink}>
+              <Copy className="size-3.5" /> Link do funcionário
+            </Button>
+          </div>
+          <p className="mt-2 text-[11px] text-slate-500">
+            {status.error
+              ? status.error
+              : status.lastSync
+                ? `Última busca ${new Date(status.lastSync).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}${status.imported ? ` · ${status.imported} novo(s)` : ""}`
+                : "Ainda não buscou."}
+            {status.pending ? ` · ${status.pending} status aguardando envio` : ""}
+          </p>
+        </>
+      ) : null}
+      {link ? <p className="mt-1 text-[11px] break-all text-primary">{link}</p> : null}
+      {message ? <p className="mt-1 text-[11px] font-semibold text-emerald-700">{message}</p> : null}
+    </div>
+  );
+}
+

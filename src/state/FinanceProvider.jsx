@@ -20,6 +20,7 @@ import { brl, currentMonthKey, round2, toNumber, uid } from "../lib/format.js";
 import { backend, hasFirebase, loadLocal, migrateLegacy, saveLocal, saveRemote, watchRemote } from "../lib/persistence.js";
 import { signInWithEmail, signOutUser, signUpWithEmail, watchAuth } from "../lib/auth.js";
 import { FinanceContext } from "./financeContext.js";
+import { useExternalSync } from "./useExternalSync.js";
 import Auth from "../components/Auth.jsx";
 import { mergePerson, normalizePerson, pruneFutureAutoPayments, ruleChanged, teamPaymentBill, TEAM_CATEGORY } from "../lib/team.js";
 import {
@@ -186,6 +187,9 @@ export function FinanceProvider({ children }) {
   }, [fireDueAlerts]);
 
   const activeAlerts = useMemo(() => upcomingAlerts(state.bills, new Date(now)), [state.bills, now]);
+
+  /* Lançamentos feitos por outra pessoa no formulário do Worker. */
+  const external = useExternalSync(state, setState);
 
   /* --------------------------------------------------------------- ações */
 
@@ -438,8 +442,9 @@ export function FinanceProvider({ children }) {
       sync,
       user,
       actions,
+      external,
     }),
-    [state, activeMonth, snapshot, buckets, categories, totals, activeAlerts, sync, user, actions],
+    [state, activeMonth, snapshot, buckets, categories, totals, activeAlerts, sync, user, actions, external],
   );
 
   if (hasFirebase && !authReady) {

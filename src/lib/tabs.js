@@ -6,7 +6,7 @@ export const TABS = [
   { id: "assistant", label: "Secretário IA", shortLabel: "Secretário", icon: Sparkles },
   { id: "bills", label: "Boletos & Baixas", shortLabel: "Boletos", icon: Receipt },
   { id: "cards", label: "Melhor Cartão", shortLabel: "Cartões", icon: CreditCard },
-  { id: "team", label: "Equipe & Pix", shortLabel: "Equipe", icon: Users },
+  { id: "team", label: "Equipe & Fornecedores", shortLabel: "Equipe", icon: Users },
   { id: "categories", label: "Categorias", shortLabel: "Categorias", icon: Tags },
 ];
 
