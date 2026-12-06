@@ -18,7 +18,10 @@ import {
   saveExternalConfig,
 } from "../lib/externalSync.js";
 
-const SYNC_EVERY_MS = 5 * 60_000;
+// A cada minuto com o app visível; com o app em segundo plano, não busca.
+const SYNC_EVERY_MS = 60_000;
+
+const isVisible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
 
 function workerOrigin() {
   try {
@@ -37,7 +40,7 @@ function workerOrigin() {
  */
 export function useExternalSync(state, setState, ready = true) {
   const [config, setConfig] = useState(() => readExternalConfig(workerOrigin()));
-  const [status, setStatus] = useState({ lastSync: null, imported: 0, error: null, pending: pendingStatusCount() });
+  const [status, setStatus] = useState({ lastSync: null, imported: 0, error: null, pending: pendingStatusCount(), syncing: false });
   const client = useMemo(() => createExternalClient(config), [config]);
   const busy = useRef(false);
   const stateRef = useRef(state);
@@ -54,6 +57,7 @@ export function useExternalSync(state, setState, ready = true) {
   const syncNow = useCallback(async () => {
     if (!client.configured || busy.current || !readyRef.current) return;
     busy.current = true;
+    setStatus((prev) => ({ ...prev, syncing: true }));
     try {
       const entries = await client.fetchInbox();
       let importedIds = [];
@@ -67,26 +71,45 @@ export function useExternalSync(state, setState, ready = true) {
         publishedRef.current = null;
       }
       await flushStatusQueue(client);
-      setStatus({ lastSync: new Date().toISOString(), imported: importedIds.length, error: null, pending: pendingStatusCount() });
+      setStatus({
+        lastSync: new Date().toISOString(),
+        imported: importedIds.length,
+        error: null,
+        pending: pendingStatusCount(),
+        syncing: false,
+      });
     } catch (error) {
       setStatus((prev) => ({
         ...prev,
         error: error?.status === 401 ? "Chave do dono incorreta." : "Sem conexão com o servidor de lançamentos.",
         pending: pendingStatusCount(),
+        syncing: false,
       }));
     } finally {
       busy.current = false;
     }
   }, [client, setState]);
 
-  /* Ao abrir, ao trocar a configuração e a cada 5 minutos. */
+  /* Ao abrir, ao trocar a configuração, a cada minuto com o app na tela e
+   * sempre que o app volta para a frente (troca de aplicativo no celular). */
   useEffect(() => {
     if (!client.configured || !ready) return undefined;
     const first = setTimeout(syncNow, 1500);
-    const interval = setInterval(syncNow, SYNC_EVERY_MS);
+    const interval = setInterval(() => {
+      if (isVisible()) syncNow();
+    }, SYNC_EVERY_MS);
+    const onReturn = () => {
+      if (isVisible()) syncNow();
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    window.addEventListener("online", onReturn);
     return () => {
       clearTimeout(first);
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+      window.removeEventListener("online", onReturn);
     };
   }, [client, syncNow, ready]);
 

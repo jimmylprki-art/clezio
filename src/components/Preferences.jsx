@@ -196,8 +196,8 @@ function ExternalSection() {
         <Inbox className="size-3.5" /> Lançamentos externos
       </p>
       <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-        Outra pessoa lança contas de fornecedores e da equipe por um link; elas chegam aqui como "a pagar" e o link mostra o
-        que você já pagou. Quem tem o link vê os lançamentos feitos por ele (valores e status) — nada além disso.
+        Outra pessoa lança contas de fornecedores e da equipe por um link; elas chegam aqui sozinhas (a cada minuto com o app
+        aberto) como "a pagar", e o link mostra o que você já pagou. Quem tem o link vê os lançamentos feitos por ele (valores e status) — nada além disso.
       </p>
       <form
         className="mt-2 space-y-2"
