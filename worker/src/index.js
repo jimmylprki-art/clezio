@@ -14,6 +14,9 @@
  * (origens extras separadas por vírgula), modelos *_MODEL / *_VISION_MODEL.
  */
 
+import { handleInbox } from "./inbox.js";
+import { createD1Store } from "./store.js";
+
 const PROVIDERS = {
   groq: {
     id: "groq",
@@ -75,7 +78,10 @@ export function providerOrder(env) {
 /* ------------------------------------------------------------- utilidades */
 
 function allowedOrigin(request, env) {
-  const origin = request.headers.get("Origin") || "";
+  return originAllowed(request.headers.get("Origin") || "", env);
+}
+
+function originAllowed(origin, env) {
   const extra = String(env.ALLOWED_ORIGINS || "")
     .split(",")
     .map((o) => o.trim())
@@ -234,6 +240,22 @@ async function extract(payload, env, origin) {
 
 export default {
   async fetch(request, env) {
+    const path = new URL(request.url).pathname;
+    if (path === "/lancar" || path.startsWith("/lancar/") || path.startsWith("/api/")) {
+      const ip = request.headers.get("CF-Connecting-IP");
+      if (request.method === "POST" && ip && rateLimited(ip)) {
+        return new Response(JSON.stringify({ error: "rate_limited" }), { status: 429, headers: { "Content-Type": "application/json" } });
+      }
+      let store;
+      try {
+        store = env.__TEST_STORE__ ?? createD1Store(env.DB);
+      } catch {
+        return new Response(JSON.stringify({ error: "storage_not_configured" }), { status: 503, headers: { "Content-Type": "application/json" } });
+      }
+      const response = await handleInbox(request, env, store, { siteOrigin: (o) => (o ? originAllowed(o, env) : null) });
+      if (response) return response;
+    }
+
     const origin = allowedOrigin(request, env);
     if (request.method === "OPTIONS") return json(null, origin ? 204 : 403, origin);
     if (!origin) return json({ error: "origin_not_allowed" }, 403, null);

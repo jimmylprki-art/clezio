@@ -1,0 +1,256 @@
+/**
+ * Lançamentos externos: formulário por link (funcionário) + caixa de entrada (dono).
+ *
+ * Funcionário — `?c=SUBMIT_CODE`, mesma origem do Worker:
+ *   GET  /lancar            página do formulário
+ *   GET  /api/payees        lista de quem recebe (sem chave Pix de funcionário)
+ *   GET  /api/entries       lançamentos do link com status (sem foto nem chave Pix)
+ *   POST /api/inbox         novo lançamento
+ * Dono — `Authorization: Bearer OWNER_KEY`, só a partir do site do Clézio:
+ *   GET  /api/inbox  ·  POST /api/inbox/ack  ·  PUT /api/payees
+ *   POST /api/status ·  GET /api/photo/:id   ·  GET /api/link
+ */
+import { parseMoney } from "../../src/lib/format.js";
+import { formPage, errorPage } from "./form.js";
+
+export const KINDS = ["supplier", "employee", "freelancer"];
+export const METHODS = ["pix", "boleto", "dinheiro", "transferencia"];
+const STATUSES = ["pending", "partial", "paid", "cancelled"];
+const MAX_PHOTO = 550_000;
+
+const text = (value, max) => String(value ?? "").trim().slice(0, max);
+
+/** Comparação em tempo constante: não revela quantos caracteres batem. */
+export function safeEqual(a, b) {
+  const x = String(a ?? "");
+  const y = String(b ?? "");
+  if (!x || !y) return false;
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i += 1) diff |= (x.charCodeAt(i) || 0) ^ (y.charCodeAt(i) || 0);
+  return diff === 0;
+}
+
+const reply = (body, status, headers = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers },
+  });
+
+const html = (body, status = 200) =>
+  new Response(body, {
+    status,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Frame-Options": "DENY",
+    },
+  });
+
+function uid() {
+  const bytes = new Uint8Array(9);
+  crypto.getRandomValues(bytes);
+  return `ext-${Date.now().toString(36)}-${[...bytes].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Valida o lançamento do formulário. Devolve {entry} ou {error, field, status}. */
+export function validateEntry(body, payees, now = new Date()) {
+  const kind = body?.kind;
+  if (!KINDS.includes(kind)) return { error: "invalid", field: "kind" };
+
+  let payeeId = body.payeeId ? text(body.payeeId, 80) : null;
+  let payeeName = text(body.payeeName, 80);
+  const listed = payeeId ? payees.find((p) => p.id === payeeId) : null;
+
+  if (kind !== "supplier") {
+    // Funcionário/freelancer: só quem o dono cadastrou.
+    if (!listed || listed.kind !== kind) return { error: "unknown_payee", field: "payeeId" };
+    payeeName = listed.name;
+  } else if (listed) {
+    payeeName = listed.name;
+  } else {
+    payeeId = null;
+  }
+  if (!payeeName) return { error: "invalid", field: "payeeName" };
+
+  const amount = parseMoney(String(body.amount ?? ""));
+  if (!(amount > 0) || amount > 10_000_000) return { error: "invalid", field: "amount" };
+
+  const dueDate = String(body.dueDate ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || Number.isNaN(Date.parse(`${dueDate}T12:00:00`))) {
+    return { error: "invalid", field: "dueDate" };
+  }
+
+  const method = body.method;
+  if (!METHODS.includes(method)) return { error: "invalid", field: "method" };
+
+  const photo = body.photo ? String(body.photo) : null;
+  if (photo && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]/.test(photo)) return { error: "invalid", field: "photo" };
+  if (photo && photo.length > MAX_PHOTO) return { error: "photo_too_large", field: "photo", status: 413 };
+
+  return {
+    entry: {
+      id: uid(),
+      createdAt: now.toISOString(),
+      submittedBy: text(body.submittedBy, 60),
+      kind,
+      payeeId,
+      payeeName,
+      amount: Math.round(amount * 100) / 100,
+      dueDate,
+      method,
+      description: text(body.description, 200),
+      pixKey: method === "pix" ? text(body.pixKey, 120) : "",
+      boletoCode: method === "boleto" ? text(body.boletoCode, 120).replace(/[^\d .]/g, "") : "",
+      photo,
+      hasPhoto: Boolean(photo),
+      importedAt: null,
+      status: "pending",
+      paidAmount: 0,
+      paidAt: null,
+    },
+  };
+}
+
+/** Lista pública de quem recebe: nunca leva a chave Pix de funcionário/freelancer. */
+export function publicPayees(payees) {
+  return payees.map((p) => ({
+    id: p.id,
+    name: p.name,
+    kind: p.kind,
+    preferredMethod: p.preferredMethod ?? null,
+    ...(p.kind === "supplier" && p.pixKey ? { pixKey: p.pixKey } : {}),
+  }));
+}
+
+function sanitizePayees(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .slice(0, 500)
+    .filter((p) => p && p.id && p.name && KINDS.includes(p.kind))
+    .map((p) => ({
+      id: text(p.id, 80),
+      name: text(p.name, 80),
+      kind: p.kind,
+      preferredMethod: METHODS.includes(p.preferredMethod) ? p.preferredMethod : null,
+      pixKey: p.kind === "supplier" ? text(p.pixKey, 120) : "",
+    }));
+}
+
+function sanitizeStatus(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .slice(0, 500)
+    .filter((u) => u && typeof u.id === "string" && STATUSES.includes(u.status))
+    .map((u) => ({
+      id: u.id.slice(0, 80),
+      status: u.status,
+      paidAmount: Math.max(0, Math.round((Number(u.paidAmount) || 0) * 100) / 100),
+      paidAt: u.paidAt ? String(u.paidAt).slice(0, 25) : null,
+    }));
+}
+
+/**
+ * Trata as rotas de lançamentos. Devolve null quando a rota não é daqui
+ * (a IA continua na raiz). `siteOrigin(origin)` devolve a origem se for o
+ * site do Clézio (ou localhost), senão null.
+ */
+export async function handleInbox(request, env, store, { siteOrigin }) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  if (path !== "/lancar" && !path.startsWith("/api/")) return null;
+
+  const selfOrigin = url.origin;
+  const submitOk = safeEqual(url.searchParams.get("c"), env.SUBMIT_CODE);
+
+  /* ---------------- página do formulário ---------------- */
+  if (path === "/lancar") {
+    if (request.method !== "GET") return reply({ error: "method_not_allowed" }, 405);
+    return submitOk ? html(formPage()) : html(errorPage(), 403);
+  }
+
+  /* ---------------- rotas do dono ---------------- */
+  // Tudo que não é o formulário é do dono — inclusive o preflight (OPTIONS) do site.
+  const ownerRoutes = (path === "/api/inbox" && request.method !== "POST") || request.method === "OPTIONS";
+  const isOwner =
+    ownerRoutes || path === "/api/inbox/ack" || path === "/api/status" || path === "/api/link" || path.startsWith("/api/photo/") ||
+    (path === "/api/payees" && request.method === "PUT");
+
+  if (isOwner) {
+    const origin = request.headers.get("Origin");
+    const cors = siteOrigin(origin);
+    if (request.method === "OPTIONS") {
+      return cors
+        ? new Response(null, {
+            status: 204,
+            headers: {
+              "Access-Control-Allow-Origin": cors,
+              "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
+              "Access-Control-Allow-Headers": "Content-Type, Authorization",
+              "Access-Control-Max-Age": "86400",
+              Vary: "Origin",
+            },
+          })
+        : reply({ error: "origin_not_allowed" }, 403);
+    }
+    if (!cors && origin && origin !== selfOrigin) return reply({ error: "origin_not_allowed" }, 403);
+    const headers = cors ? { "Access-Control-Allow-Origin": cors, Vary: "Origin" } : {};
+    const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+    if (!safeEqual(token, env.OWNER_KEY)) return reply({ error: "unauthorized" }, 401, headers);
+
+    if (path === "/api/inbox" && request.method === "GET") {
+      return reply({ entries: await store.listPending() }, 200, headers);
+    }
+    if (path === "/api/inbox/ack" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const ids = Array.isArray(body.ids) ? body.ids.filter((id) => typeof id === "string").slice(0, 500) : [];
+      await store.markImported(ids, new Date().toISOString());
+      return reply({ ok: true, count: ids.length }, 200, headers);
+    }
+    if (path === "/api/payees" && request.method === "PUT") {
+      const body = await request.json().catch(() => ({}));
+      const payees = sanitizePayees(body.payees);
+      await store.setPayees(payees);
+      return reply({ ok: true, count: payees.length }, 200, headers);
+    }
+    if (path === "/api/status" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const updates = sanitizeStatus(body.updates);
+      await store.setStatus(updates);
+      return reply({ ok: true, count: updates.length }, 200, headers);
+    }
+    if (path.startsWith("/api/photo/") && request.method === "GET") {
+      const photo = await store.getPhoto(decodeURIComponent(path.slice("/api/photo/".length)));
+      return photo ? reply({ photo }, 200, headers) : reply({ error: "not_found" }, 404, headers);
+    }
+    if (path === "/api/link" && request.method === "GET") {
+      if (!env.SUBMIT_CODE) return reply({ error: "submit_code_missing" }, 500, headers);
+      return reply({ url: `${selfOrigin}/lancar?c=${encodeURIComponent(env.SUBMIT_CODE)}` }, 200, headers);
+    }
+    return reply({ error: "not_found" }, 404, headers);
+  }
+
+  /* ---------------- rotas do formulário ---------------- */
+  if (!submitOk) return reply({ error: "forbidden" }, 403);
+
+  if (path === "/api/payees" && request.method === "GET") {
+    return reply({ payees: publicPayees(await store.getPayees()) }, 200);
+  }
+  if (path === "/api/entries" && request.method === "GET") {
+    return reply({ entries: await store.listForForm(new Date()) }, 200);
+  }
+  if (path === "/api/inbox" && request.method === "POST") {
+    const body = await request.json().catch(() => null);
+    if (!body) return reply({ error: "invalid_json" }, 400);
+    const result = validateEntry(body, await store.getPayees(), new Date());
+    if (result.error) return reply({ error: result.error, field: result.field }, result.status ?? 400);
+    await store.insertEntry(result.entry);
+    const { photo, pixKey, boletoCode, importedAt, ...shown } = result.entry;
+    void photo;
+    void pixKey;
+    void boletoCode;
+    void importedAt;
+    return reply({ entry: shown }, 201);
+  }
+  return reply({ error: "not_found" }, 404);
+}
