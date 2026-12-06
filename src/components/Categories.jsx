@@ -179,7 +179,7 @@ export default function Categories() {
             <Wallet className="size-3" /> compras: <Money value={snapshot.expensesTotal} />
           </span>
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-emerald-700">
-            <Wallet className="size-3" /> boletos pagos: <Money value={snapshot.billsPaid} />
+            <Wallet className="size-3" /> boletos pagos: <Money value={snapshot.paidInMonth} />
           </span>
         </div>
       </Card>

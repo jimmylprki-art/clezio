@@ -115,6 +115,28 @@ export function applyPayment(bill, amount, date = new Date()) {
   };
 }
 
+/** Baixas de um boleto. Boleto pago antes do histórico vira uma entrada sem data. */
+export function paymentHistory(bill) {
+  if (Array.isArray(bill.payments) && bill.payments.length) return bill.payments;
+  const paid = round2(billPaid(bill));
+  return paid > 0 ? [{ date: null, amount: paid }] : [];
+}
+
+/**
+ * Quanto foi pago dentro do mês, pela data de cada baixa — inclusive baixas de
+ * boletos de outros meses. Baixa sem data (anterior ao histórico) conta no mês
+ * do vencimento.
+ */
+export function paidInMonthOf(bills, monthKey) {
+  let total = 0;
+  for (const bill of bills) {
+    for (const payment of paymentHistory(bill)) {
+      if (monthKeyOf(payment.date ?? bill.dueDate) === monthKey) total += toNumber(payment.amount);
+    }
+  }
+  return round2(total);
+}
+
 export function billsForMonth(bills, monthKey) {
   return bills
     .filter((bill) => monthKeyOf(bill.dueDate) === monthKey)
@@ -169,6 +191,7 @@ export function monthSnapshot(state, monthKey, now = new Date()) {
     expenses,
     billsTotal: round2(billsTotal),
     billsPaid: round2(billsPaid),
+    paidInMonth: paidInMonthOf(state.bills, monthKey),
     billsRemaining: round2(billsRemaining),
     expensesTotal: round2(expensesTotal),
     openBills: open,

@@ -67,7 +67,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div className="rounded-2xl bg-white/10 p-3">
             <p className="text-[10px] font-semibold tracking-wide text-white/60 uppercase">Já pago</p>
-            <Money value={snapshot.billsPaid} className="text-lg font-bold" />
+            <Money value={snapshot.paidInMonth} className="text-lg font-bold" />
           </div>
           <div className="rounded-2xl bg-white/10 p-3">
             <p className="text-[10px] font-semibold tracking-wide text-white/60 uppercase">Compras no mês</p>

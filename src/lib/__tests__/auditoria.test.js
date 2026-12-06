@@ -201,3 +201,42 @@ describe("normalização do estado", () => {
     expect(normalizeCard({ closingDay: "28", dueDay: "5" })).toMatchObject({ closingDay: 28, dueDay: 5 });
   });
 });
+
+describe("'Já pago' conta só o que foi pago no mês", () => {
+  const now = new Date(2026, 11, 6, 12);
+  const state = {
+    expenses: [],
+    bills: [
+      // fatura de novembro, paga em parte em novembro e em parte em dezembro
+      {
+        id: "fatura",
+        creditor: "Fatura",
+        totalAmount: 10000,
+        paidAmount: 4000,
+        dueDate: "2026-11-20",
+        payments: [
+          { date: "2026-11-21T09:00:00", amount: 3000 },
+          { date: "2026-12-02T09:00:00", amount: 1000 },
+        ],
+      },
+      // boleto de dezembro pago antes do histórico existir (sem data)
+      { id: "luz", creditor: "Luz", totalAmount: 200, paidAmount: 200, dueDate: "2026-12-03" },
+      // boleto de novembro pago antes do histórico: pertence a novembro
+      { id: "agua", creditor: "Água", totalAmount: 90, paidAmount: 90, dueDate: "2026-11-10" },
+    ],
+  };
+
+  it("dezembro soma o Pix de dezembro e o boleto antigo de dezembro", () => {
+    expect(monthSnapshot(state, "2026-12", now).paidInMonth).toBe(1200);
+  });
+
+  it("novembro soma o que foi pago em novembro", () => {
+    expect(monthSnapshot(state, "2026-11", now).paidInMonth).toBe(3090);
+  });
+
+  it("o Secretário usa o pago no mês", () => {
+    const snap = monthSnapshot(state, "2026-12", now);
+    const answer = plain(localAnswer({ promptId: "where-money-goes", snapshot: snap, buckets: { income: 0 }, state: { cards: [] } }));
+    expect(answer).toContain("R$ 1.200,00 em boletos pagos");
+  });
+});
