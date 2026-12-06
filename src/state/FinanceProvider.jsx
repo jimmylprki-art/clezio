@@ -70,6 +70,11 @@ export function FinanceProvider({ children }) {
       return undefined;
     }
 
+    // Com a nuvem, nada é gravado antes de carregar a conta: o estado vazio
+    // da tela de login não pode apagar os dados guardados no aparelho nem
+    // sobrescrever a nuvem com o que ainda não chegou dela.
+    if (hasFirebase && !remoteLoaded) return undefined;
+
     saveLocal(state);
 
     const timer = setTimeout(() => {
@@ -89,7 +94,7 @@ export function FinanceProvider({ children }) {
     }, 600);
 
     return () => clearTimeout(timer);
-  }, [state, user]);
+  }, [state, user, remoteLoaded]);
 
   useEffect(() => {
     if (backend !== "firestore") return undefined;
@@ -100,7 +105,15 @@ export function FinanceProvider({ children }) {
       (remote, _updatedAt) => {
         setRemoteLoaded(true);
         const next = hydrate(remote);
-        if (!next) return;
+        if (!next) {
+          // Conta nova na nuvem: leva o que já estava neste aparelho (e o
+          // efeito de gravação sobe isso para a conta).
+          const local = hydrate(loadLocal());
+          if (local) {
+            setState((prev) => ({ ...local, settings: { ...local.settings, activeMonth: prev.settings.activeMonth } }));
+          }
+          return;
+        }
         skipSave.current = true;
         // O mês em tela é de cada dispositivo: a sincronização não pode
         // arrastar quem está olhando outubro para o mês que o celular salvou.
