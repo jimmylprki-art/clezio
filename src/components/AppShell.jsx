@@ -111,7 +111,7 @@ export default function AppShell({ tab, onTabChange, children }) {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl px-4 pt-4 pb-28">{children}</main>
+      <main className="mx-auto w-full max-w-5xl px-4 pt-4 pb-32">{children}</main>
 
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-primary/5 bg-white/95 pt-2 backdrop-blur-md">
         <div
@@ -127,17 +127,17 @@ export default function AppShell({ tab, onTabChange, children }) {
                 onClick={() => onTabChange(id)}
                 aria-current={active ? "page" : undefined}
                 className={cx(
-                  "flex min-w-0 flex-col items-center gap-1 rounded-2xl px-0.5 py-1.5 text-[10px] font-semibold transition",
+                  "flex min-w-0 flex-col items-center gap-1 rounded-2xl px-0.5 py-1.5 text-[11px] font-semibold transition sm:text-xs",
                   active ? "text-primary" : "text-slate-400 hover:text-primary/70",
                 )}
               >
                 <span
                   className={cx(
-                    "grid size-9 place-items-center rounded-xl transition",
+                    "grid h-10 w-12 place-items-center rounded-2xl transition",
                     active ? "bg-primary text-white shadow-sm" : "bg-transparent",
                   )}
                 >
-                  <Icon className="size-[18px]" aria-hidden />
+                  <Icon className="size-[22px]" aria-hidden />
                 </span>
                 <span className="w-full truncate text-center">{shortLabel}</span>
               </button>
