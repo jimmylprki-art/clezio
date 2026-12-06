@@ -295,7 +295,7 @@ describe("mergePerson · reativação", () => {
 describe("Secretário local · equipe", () => {
   const snapshot = { monthKey: "2026-12", bills: [], expenses: [], billsRemaining: 0, expensesTotal: 0, billsPaid: 0, openBills: [], overdueCount: 0 };
   const buckets = { income: 0, essentials: 0, wants: 0, debt: 0, savings: 0 };
-  const plain = (text) => String(text).replace(/ /g, " ");
+  const plain = (text) => String(text).replace(/\u00a0/g, " ");
 
   it("responde quanto falta pagar e para quem", () => {
     const ana = normalizePerson({ id: "p1", name: "Ana" });
