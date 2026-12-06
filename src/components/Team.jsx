@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BellRing, CheckCircle2, ChevronDown, ChevronUp, Copy, FileImage, Pencil, Plus, Repeat, Send, Trash2, Truck, UserRound, Users, Wallet } from "lucide-react";
+import { BellRing, CheckCircle2, ChevronDown, ChevronUp, Copy, FileImage, Pencil, Plus, RefreshCw, Repeat, Send, Trash2, Truck, UserRound, Users, Wallet } from "lucide-react";
 import { BILL_STATUS_LABELS, billRemaining, billStatus, isBillSettled } from "../lib/finance.js";
 import { brl, currentMonthKey, dayLabel, dueLabel, daysUntil, parseMoney, todayISO } from "../lib/format.js";
 import {
@@ -44,6 +44,38 @@ function instantLabel(iso) {
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} às ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/** Faixa de sincronização dos lançamentos do link: botão + "atualizado às". */
+function SyncBar() {
+  const { external } = useFinance();
+  const { configured, status, syncNow } = external;
+
+  // Abriu a aba Equipe: busca na hora.
+  useEffect(() => {
+    if (configured) syncNow();
+  }, [configured, syncNow]);
+
+  if (!configured) return null;
+  const time = status.lastSync
+    ? new Date(status.lastSync).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+    : null;
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-2xl bg-white px-3 py-2 ring-1 ring-primary/5">
+      <p className={`min-w-0 text-[11px] ${status.error ? "font-semibold text-red-600" : "text-slate-500"}`}>
+        {status.syncing
+          ? "Buscando lançamentos do link…"
+          : status.error
+            ? status.error
+            : time
+              ? `Lançamentos do link atualizados às ${time}${status.imported ? ` · ${status.imported} novo(s)` : ""}`
+              : "Lançamentos do link: sincronizando…"}
+      </p>
+      <Button size="sm" variant="secondary" onClick={() => syncNow()} disabled={status.syncing} className="shrink-0">
+        <RefreshCw className={`size-3.5 ${status.syncing ? "animate-spin" : ""}`} /> Sincronizar
+      </Button>
+    </div>
+  );
+}
+
 export default function Team() {
   const { people, bills, actions } = useFinance();
   const [editing, setEditing] = useState(null); // null | "new" | person
@@ -83,6 +115,8 @@ export default function Team() {
           Pago neste mês: <Money value={totals.paidInMonth} className="font-semibold text-white" /> · só registro — o pagamento é feito no app do banco.
         </p>
       </Card>
+
+      <SyncBar />
 
       {people.length ? (
         <div className="flex gap-1 rounded-2xl bg-white p-1 ring-1 ring-primary/5">
