@@ -63,7 +63,8 @@ export function authErrorMessage(error) {
   const messages = {
     "auth/invalid-email": "E-mail inválido.",
     "auth/missing-password": "Digite a senha.",
-    "auth/weak-password": "A senha precisa ter pelo menos 6 caracteres.",
+    "auth/weak-password": "A senha precisa ter pelo menos 8 caracteres.",
+    "auth/password-does-not-meet-requirements": "A senha precisa ter pelo menos 8 caracteres.",
     "auth/email-already-in-use": "Já existe uma conta com este e-mail. Use Entrar.",
     "auth/invalid-credential": "E-mail ou senha incorretos.",
     "auth/wrong-password": "E-mail ou senha incorretos.",
@@ -78,6 +79,17 @@ export async function signOutUser() {
   if (!authInstance) return;
   const auth = await connectAuth();
   await auth.signOut(authInstance);
+}
+
+/** Token da sessão para o servidor da IA saber que é um usuário do Clézio. */
+export async function idToken() {
+  const user = authInstance?.currentUser;
+  if (!user) return null;
+  try {
+    return await user.getIdToken();
+  } catch {
+    return null;
+  }
 }
 
 export function currentUser() {

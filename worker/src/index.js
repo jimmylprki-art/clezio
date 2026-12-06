@@ -14,6 +14,7 @@
  * (origens extras separadas por vírgula), modelos *_MODEL / *_VISION_MODEL.
  */
 
+import { verifyIdToken } from "./firebaseAuth.js";
 import { handleInbox } from "./inbox.js";
 import { createD1Store } from "./store.js";
 
@@ -94,7 +95,7 @@ function json(body, status, origin) {
   if (origin) {
     headers["Access-Control-Allow-Origin"] = origin;
     headers["Access-Control-Allow-Methods"] = "POST, OPTIONS";
-    headers["Access-Control-Allow-Headers"] = "Content-Type";
+    headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization";
     headers["Access-Control-Max-Age"] = "86400";
   }
   return new Response(body === null ? null : JSON.stringify(body), { status, headers });
@@ -278,6 +279,14 @@ export default {
     if (request.method === "OPTIONS") return json(null, origin ? 204 : 403, origin);
     if (!origin) return json({ error: "origin_not_allowed" }, 403, null);
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, origin);
+
+    // Com FIREBASE_PROJECT_ID configurado, só usuários logados no Clézio usam a IA.
+    if (env.FIREBASE_PROJECT_ID) {
+      const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+      const uid = await verifyIdToken(token, env.FIREBASE_PROJECT_ID, env.__TEST_KEYS__ ? { getKeys: async () => env.__TEST_KEYS__ } : {});
+      if (!uid) return json({ error: "unauthorized" }, 401, origin);
+      if (rateLimited(`user:${uid}`)) return json({ error: "rate_limited" }, 429, origin);
+    }
 
     const ip = request.headers.get("CF-Connecting-IP");
     if (ip && rateLimited(ip)) return json({ error: "rate_limited" }, 429, origin);

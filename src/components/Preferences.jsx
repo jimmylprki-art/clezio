@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BellRing, Check, Copy, Eye, EyeOff, Inbox, RefreshCw, ShieldCheck, Sparkles, Volume2, Wallet } from "lucide-react";
+import { BellRing, Check, Copy, Eye, EyeOff, Inbox, LogOut, RefreshCw, ShieldCheck, Sparkles, UserRound, Volume2, Wallet } from "lucide-react";
 import { backend } from "../lib/persistence.js";
 import { isAiEnabled, usesProxy } from "../lib/ai.js";
 import { brl, parseMoney } from "../lib/format.js";
@@ -7,7 +7,8 @@ import { useFinance } from "../state/financeContext.js";
 import { Badge, Button, Field, Input, Modal } from "./ui/primitives.jsx";
 
 export default function Preferences({ open, onClose }) {
-  const { settings, actions, sync } = useFinance();
+  const { settings, actions, sync, user } = useFinance();
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [income, setIncome] = useState(settings.income ? String(settings.income) : "");
   const [confirmReset, setConfirmReset] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -21,6 +22,28 @@ export default function Preferences({ open, onClose }) {
 
   return (
     <Modal open={open} title="Preferências" onClose={onClose}>
+      {user ? (
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-3 py-2.5">
+          <p className="flex min-w-0 items-center gap-2 text-xs text-slate-600">
+            <UserRound className="size-4 shrink-0 text-primary" />
+            <span className="truncate">{user.email}</span>
+          </p>
+          {confirmSignOut ? (
+            <div className="flex shrink-0 gap-1">
+              <Button size="sm" variant="ghost" onClick={() => setConfirmSignOut(false)}>
+                Cancelar
+              </Button>
+              <Button size="sm" variant="danger" onClick={() => actions.signOut()}>
+                Sair
+              </Button>
+            </div>
+          ) : (
+            <Button size="sm" variant="secondary" className="shrink-0" onClick={() => setConfirmSignOut(true)}>
+              <LogOut className="size-3.5" /> Sair da conta
+            </Button>
+          )}
+        </div>
+      ) : null}
       <form onSubmit={saveIncome}>
         <Field label="Renda mensal (R$)" htmlFor="pref-income">
           <div className="flex gap-2">

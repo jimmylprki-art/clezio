@@ -17,7 +17,18 @@ import {
   spendingByCategory,
 } from "../lib/finance.js";
 import { brl, currentMonthKey, round2, toNumber, uid } from "../lib/format.js";
-import { backend, hasFirebase, loadLocal, migrateLegacy, saveLocal, saveRemote, watchRemote } from "../lib/persistence.js";
+import {
+  backend,
+  clearDeviceData,
+  hasFirebase,
+  loadLocal,
+  loadLocalOwner,
+  localSeedFor,
+  migrateLegacy,
+  saveLocal,
+  saveRemote,
+  watchRemote,
+} from "../lib/persistence.js";
 import { signInWithEmail, signOutUser, signUpWithEmail, watchAuth } from "../lib/auth.js";
 import { FinanceContext } from "./financeContext.js";
 import { useExternalSync } from "./useExternalSync.js";
@@ -75,7 +86,7 @@ export function FinanceProvider({ children }) {
     // sobrescrever a nuvem com o que ainda não chegou dela.
     if (hasFirebase && !remoteLoaded) return undefined;
 
-    saveLocal(state);
+    saveLocal(state, hasFirebase ? user?.uid : undefined);
 
     const timer = setTimeout(() => {
       saveRemote(user?.uid, state)
@@ -108,7 +119,7 @@ export function FinanceProvider({ children }) {
         if (!next) {
           // Conta nova na nuvem: leva o que já estava neste aparelho (e o
           // efeito de gravação sobe isso para a conta).
-          const local = hydrate(loadLocal());
+          const local = localSeedFor(user.uid, hydrate(loadLocal()), loadLocalOwner());
           if (local) {
             setState((prev) => ({ ...local, settings: { ...local.settings, activeMonth: prev.settings.activeMonth } }));
           }
@@ -395,8 +406,10 @@ export function FinanceProvider({ children }) {
 
   const signOut = useCallback(async () => {
     await signOutUser();
-    setUser(null);
-    setState(createInitialState({ seeded: false }));
+    // Nada da conta fica no aparelho, e a página recomeça do zero (a chave do
+    // link e a sincronização ficam em memória até recarregar).
+    clearDeviceData();
+    window.location.reload();
   }, []);
 
   const actions = useMemo(
