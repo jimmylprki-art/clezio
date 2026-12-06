@@ -1,8 +1,7 @@
 /**
  * Autenticação Firebase (dossiê 5.1B, P0).
  *
- * Entrada por e-mail/senha (provider de telefone fica como próximo passo —
- * casa melhor com o WhatsApp, mas exige reCAPTCHA e projeto real). O SDK entra
+ * Entrada só por e-mail e senha. O SDK entra
  * por import dinâmico: sem Firebase configurado, nada disso é baixado.
  */
 import { hasFirebase } from "./persistence.js";
@@ -53,24 +52,26 @@ export async function signUpWithEmail(email, password) {
   return credential.user;
 }
 
-// --- Telefone (provider recomendado pelo dossiê: casa com o WhatsApp) ---
-
-export async function createRecaptchaVerifier(containerId, size = "invisible") {
+export async function sendPasswordReset(email) {
   const auth = await connectAuth();
-  const verifier = new auth.RecaptchaVerifier(authInstance, containerId, { size });
-  await verifier.render();
-  return verifier;
+  await auth.sendPasswordResetEmail(authInstance, email);
 }
 
-export async function sendPhoneCode(phoneNumber, verifier) {
-  const auth = await connectAuth();
-  const confirmation = await auth.signInWithPhoneNumber(authInstance, phoneNumber, verifier);
-  return confirmation;
-}
-
-export async function confirmPhoneCode(confirmation, code) {
-  const result = await confirmation.confirm(code);
-  return result.user;
+/** Mensagens do Firebase Auth em português, para a tela de entrada. */
+export function authErrorMessage(error) {
+  const code = error?.code ?? "";
+  const messages = {
+    "auth/invalid-email": "E-mail inválido.",
+    "auth/missing-password": "Digite a senha.",
+    "auth/weak-password": "A senha precisa ter pelo menos 6 caracteres.",
+    "auth/email-already-in-use": "Já existe uma conta com este e-mail. Use Entrar.",
+    "auth/invalid-credential": "E-mail ou senha incorretos.",
+    "auth/wrong-password": "E-mail ou senha incorretos.",
+    "auth/user-not-found": "E-mail ou senha incorretos.",
+    "auth/too-many-requests": "Muitas tentativas. Espere alguns minutos e tente de novo.",
+    "auth/network-request-failed": "Sem conexão com a internet.",
+  };
+  return messages[code] ?? "Não consegui entrar agora. Tente de novo.";
 }
 
 export async function signOutUser() {
