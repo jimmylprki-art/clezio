@@ -69,7 +69,12 @@ export function useExternalSync(state, setState, ready = true, getToken = null) 
   const publishedRef = useRef(null);
 
   const syncNow = useCallback(async ({ auto = false } = {}) => {
-    if (!client.configured || busy.current || !readyRef.current) return;
+    if (!client.configured || busy.current) return;
+    if (!readyRef.current) {
+      // Toque no botão antes da conta carregar: diz o motivo em vez de ficar parado.
+      if (!auto) setStatus((prev) => ({ ...prev, error: "Carregando sua conta da nuvem… tente de novo em instantes." }));
+      return;
+    }
     if (auto && notOwnerRef.current) return;
     busy.current = true;
     setStatus((prev) => ({ ...prev, syncing: true }));
