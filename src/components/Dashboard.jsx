@@ -12,8 +12,8 @@ import {
 } from "lucide-react";
 import { canIBuy, cardAvailable, cardUtilization, manifesto } from "../lib/finance.js";
 import { classify } from "../lib/localAdvisor.js";
-import { parseStatement } from "../lib/importStatement.js";
-import { brl, dueLabel, momentLabel, monthLabel, pct } from "../lib/format.js";
+import { dedupeStatement, parseStatement } from "../lib/importStatement.js";
+import { brl, dueLabel, momentLabel, monthLabel, parseMoney, pct } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
 import AlertStrip from "./AlertStrip.jsx";
 import {
@@ -29,11 +29,11 @@ import {
 } from "./ui/primitives.jsx";
 
 export default function Dashboard({ onAsk, onNavigate }) {
-  const { snapshot, buckets, cards, totals, settings, actions } = useFinance();
+  const { snapshot, buckets, cards, totals, settings, expenses, actions } = useFinance();
   const openBills = snapshot.openBills.slice(0, 3);
   const recent = snapshot.expenses.slice(0, 3);
   const [buyDraft, setBuyDraft] = useState("");
-  const buyAmount = Number(buyDraft.replace(/\\./g, "").replace(",", "."));
+  const buyAmount = parseMoney(buyDraft) ?? 0;
   const buyResult =
     Number.isFinite(buyAmount) && buyAmount > 0
       ? canIBuy(buyAmount, snapshot, settings.income)
@@ -41,6 +41,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
 
   const [importDraft, setImportDraft] = useState(null);
   const [importError, setImportError] = useState("");
+  const [importNotice, setImportNotice] = useState("");
   const [importing, setImporting] = useState(false);
   const fileInputRef = useRef(null);
 
@@ -58,6 +59,9 @@ export default function Dashboard({ onAsk, onNavigate }) {
           {snapshot.openCount === 0
             ? "Nenhum boleto em aberto neste mês."
             : `${snapshot.openCount} boleto(s) em aberto${snapshot.overdueCount ? ` · ${snapshot.overdueCount} em atraso` : ""}`}
+          {snapshot.carriedOver.length
+            ? ` · inclui ${brl(snapshot.carriedOverRemaining)} vencidos de meses anteriores`
+            : ""}
         </p>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
@@ -150,15 +154,24 @@ export default function Dashboard({ onAsk, onNavigate }) {
             event.target.value = "";
             if (!file) return;
             setImportError("");
+            setImportNotice("");
             setImportDraft(null);
             try {
               const text = await file.text();
-              const items = parseStatement(text).filter((item) => item.type === "debit");
-              if (items.length === 0) {
+              const debits = parseStatement(text).filter((item) => item.type === "debit");
+              if (debits.length === 0) {
                 setImportError("Nenhum débito encontrado no arquivo.");
                 return;
               }
-              setImportDraft(items);
+              const { fresh, duplicates } = dedupeStatement(debits, expenses);
+              if (fresh.length === 0) {
+                setImportError(`Os ${duplicates.length} débito(s) deste arquivo já estão lançados — nada novo para importar.`);
+                return;
+              }
+              if (duplicates.length) {
+                setImportNotice(`${duplicates.length} débito(s) já lançado(s) foram ignorados.`);
+              }
+              setImportDraft(fresh);
             } catch (error) {
               setImportError(error?.message || "Não consegui ler o arquivo.");
             }
@@ -175,6 +188,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
           ) : null}
         </div>
         {importError ? <p className="mt-2 text-xs font-medium text-red-600">{importError}</p> : null}
+        {importNotice ? <p className="mt-2 text-xs text-slate-500">{importNotice}</p> : null}
         {importDraft ? (
           <div className="mt-3 space-y-2">
             <ul className="max-h-40 space-y-1 overflow-auto rounded-2xl bg-slate-50 p-3 text-xs">
@@ -332,7 +346,7 @@ function Thermometer({ buckets, income, onIncome }) {
           className="flex flex-col gap-2 sm:flex-row sm:items-end"
           onSubmit={(event) => {
             event.preventDefault();
-            const value = Number(draft.replace(/\./g, "").replace(",", "."));
+            const value = parseMoney(draft) ?? 0;
             if (Number.isFinite(value) && value > 0) onIncome(value);
           }}
         >

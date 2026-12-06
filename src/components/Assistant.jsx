@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useSpeech } from "../hooks/useSpeech.js";
 import { CATEGORY_NAMES, manifesto } from "../lib/finance.js";
-import { brl, todayISO, uid } from "../lib/format.js";
+import { brl, parseMoney, todayISO, uid } from "../lib/format.js";
 import { extractFromImage, isAiEnabled, askSecretary, providerLabel } from "../lib/ai.js";
 import { contextAsText } from "../lib/context.js";
 import { localAnswer, parseEntry } from "../lib/localAdvisor.js";
@@ -411,8 +411,10 @@ function DraftCard({ draft, cards, imageName, onChange, onConfirm, onDiscard }) 
         <Field label="Valor (R$)">
           <Input
             inputMode="decimal"
-            value={draft.amount}
-            onChange={(event) => update({ amount: Number(String(event.target.value).replace(",", ".")) || 0 })}
+            value={draft.amountText ?? String(draft.amount ?? "").replace(".", ",")}
+            onChange={(event) =>
+              update({ amountText: event.target.value, amount: parseMoney(event.target.value) ?? 0 })
+            }
           />
         </Field>
 

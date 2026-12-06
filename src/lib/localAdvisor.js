@@ -10,8 +10,8 @@
  * Tudo aqui é heurística declarada: quando não entende, devolve confiança baixa
  * e a interface pede confirmação em vez de lançar sozinha.
  */
-import { CATEGORY_TREE, billRemaining, canIBuy } from "./finance.js";
-import { brl, daysUntil, monthLabel, round2, toNumber } from "./format.js";
+import { CATEGORY_TREE, billRemaining, canIBuy, cardAvailable } from "./finance.js";
+import { brl, daysUntil, monthLabel, parseMoney, round2, toNumber } from "./format.js";
 
 const KEYWORDS = {
   Moradia: {
@@ -80,47 +80,69 @@ export function classify(text) {
   return { category: best.category, subcategory: best.subcategory };
 }
 
-/** R$ 1.234,56 / 1.234,56 / 1234.56 / "50 reais" */
+const DATE_PATTERN = /\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/g;
+const DAY_PATTERN = /\bdia\s+\d{1,2}\b/gi;
+
+/**
+ * R$ 1.234,56 / 1.234,56 / 1234.56 / "50 reais" / "5 reais".
+ *
+ * Procura por prioridade, não pelo primeiro número da frase: em "vence dia 10,
+ * valor 230,00" o valor é 230,00. Datas ("10/12") e "dia 15" nunca são valor.
+ */
 export function parseAmount(text) {
-  const raw = String(text ?? "");
-  const match = raw.match(/r\$\s*([\d.,]+)|(\d{1,3}(?:\.\d{3})+,\d{1,2})|(\d+[.,]\d{1,2})|(\d{2,})/i);
-  if (!match) return null;
+  const raw = String(text ?? "").replace(DATE_PATTERN, " ").replace(DAY_PATTERN, " ");
+  const patterns = [
+    /r\$\s*(\d[\d.,]*)/i,
+    /(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?)/,
+    /(\d+[.,]\d{1,2})(?!\d)/,
+    /(\d+)\s*(?:reais|real|conto)\b/i,
+    /(\d{2,})/,
+  ];
+  for (const pattern of patterns) {
+    const match = raw.match(pattern);
+    if (!match) continue;
+    const value = parseMoney(match[1].replace(/[.,]$/, ""));
+    if (value !== null && value > 0) return round2(value);
+  }
+  return null;
+}
 
-  let value = match[1] ?? match[2] ?? match[3] ?? match[4];
-  if (!value) return null;
+const pad2 = (n) => String(n).padStart(2, "0");
+const isoOf = (date) => `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 
-  if (value.includes(",")) value = value.replace(/\./g, "").replace(",", ".");
-  else if (/^\d{1,3}(\.\d{3})+$/.test(value)) value = value.replace(/\./g, "");
-
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed > 0 ? round2(parsed) : null;
+/** Dia N do mês, limitado ao último dia (dia 31 em novembro = 30/11). */
+function dayOfMonth(year, monthIndex, day) {
+  const last = new Date(year, monthIndex + 1, 0).getDate();
+  return new Date(year, monthIndex, Math.min(day, last), 12);
 }
 
 function parseDueDate(text, today) {
   const raw = String(text ?? "");
-  const full = raw.match(/(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?/);
-  const pad = (n) => String(n).padStart(2, "0");
+  const full = raw.match(/\b(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?\b/);
 
   if (full) {
     const day = Number(full[1]);
     const month = Number(full[2]);
-    let year = full[3] ? Number(full[3]) : today.getFullYear();
-    if (year < 100) year += 2000;
-    if (!full[3] && month < today.getMonth() + 1) year += 1;
-    return `${year}-${pad(month)}-${pad(day)}`;
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      let year = full[3] ? Number(full[3]) : today.getFullYear();
+      if (year < 100) year += 2000;
+      if (!full[3] && month < today.getMonth() + 1) year += 1;
+      return isoOf(dayOfMonth(year, month - 1, day));
+    }
   }
 
   const dayOnly = raw.match(/dia\s+(\d{1,2})/i);
   if (dayOnly) {
     const day = Number(dayOnly[1]);
-    const base = new Date(today.getFullYear(), today.getMonth(), day, 12);
-    if (day < today.getDate()) base.setMonth(base.getMonth() + 1);
-    return `${base.getFullYear()}-${pad(base.getMonth() + 1)}-${pad(base.getDate())}`;
+    if (day >= 1 && day <= 31) {
+      const offset = day < today.getDate() ? 1 : 0;
+      return isoOf(dayOfMonth(today.getFullYear(), today.getMonth() + offset, day));
+    }
   }
 
   if (/amanha|amanhã/i.test(raw)) {
-    const tomorrow = new Date(today.getTime() + 86_400_000);
-    return `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`;
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 12);
+    return isoOf(tomorrow);
   }
 
   return null;
@@ -173,8 +195,8 @@ export function parseEntry(text, { cards = [], today = new Date() } = {}) {
 
   // "ontem" / "anteontem" deslocam a data do lançamento, não o vencimento.
   let date;
-  if (/\banteontem\b/i.test(raw)) date = shiftDay(-2);
-  else if (/\bontem\b/i.test(raw)) date = shiftDay(-1);
+  if (/\banteontem\b/i.test(raw)) date = shiftDay(today, -2);
+  else if (/\bontem\b/i.test(raw)) date = shiftDay(today, -1);
 
   return {
     kind: wantsBill || (dueDate && !card) ? "bill" : "expense",
@@ -190,8 +212,8 @@ export function parseEntry(text, { cards = [], today = new Date() } = {}) {
   };
 }
 
-function shiftDay(days) {
-  const date = new Date();
+function shiftDay(today, days) {
+  const date = new Date(today);
   date.setDate(date.getDate() + days);
   const pad = (n) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:00`;
@@ -262,8 +284,7 @@ export function localAnswer({ promptId, message, snapshot, buckets, state }) {
   }
 
   if (promptId === "can-i-buy" || /posso comprar|cabe comprar|dá para comprar|da para comprar/i.test(message ?? "")) {
-    const match = String(message ?? "").match(/(\d{1,3}(?:[.\s]\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/);
-    const amount = match ? Number(match[1].replace(/\s/g, "").replace(/\./g, "").replace(",", ".")) : 0;
+    const amount = parseAmount(message) ?? 0;
     if (!amount || amount <= 0) {
       return "Me diga o valor: “posso comprar 350,00?” que eu avalio contra a sua renda e os compromissos do mês.";
     }
@@ -287,7 +308,7 @@ export function localAnswer({ promptId, message, snapshot, buckets, state }) {
 
   return [
     `Hoje tenho ${openBills.length} boleto(s) em aberto somando ${brl(billsRemaining)} e ${brl(expensesTotal)} em compras neste mês.`,
-    state.cards.length ? `Limite livre nos cartões: ${brl(state.cards.reduce((sum, card) => sum + Math.max(0, card.limit - card.used), 0))}.` : null,
+    state.cards.length ? `Limite livre nos cartões: ${brl(state.cards.reduce((sum, card) => sum + cardAvailable(card), 0))}.` : null,
     "Modo local ativo: respondo com os seus números. Para análise em linguagem natural, pesquisa da Selic e leitura de fotos, configure VITE_GEMINI_API_KEY.",
   ]
     .filter(Boolean)

@@ -5,7 +5,7 @@
  * recarrega a árvore inteira quando um normalizador muda.
  */
 import manifesto from "../data/manifesto.json";
-import { currentMonthKey, round2, toISODay, uid } from "../lib/format.js";
+import { currentMonthKey, parseDay, round2, toISODay, uid } from "../lib/format.js";
 
 export const STATE_VERSION = 3;
 
@@ -48,6 +48,24 @@ export function normalizeBill(bill) {
   };
 }
 
+/**
+ * "2026-12-04" sozinho é lido pelo `new Date` como meia-noite UTC, que no
+ * Brasil cai no dia anterior. Data sem hora vira meio-dia local.
+ */
+function expenseDate(value) {
+  if (!value) return localStamp(new Date());
+  if (value instanceof Date) return localStamp(value);
+  const text = String(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return localStamp(parseDay(text));
+  const parsed = new Date(text);
+  return Number.isNaN(parsed.getTime()) ? localStamp(new Date()) : localStamp(parsed);
+}
+
+const dayOfMonth = (value, fallback) => {
+  const day = Math.round(Number(value));
+  return day >= 1 && day <= 31 ? day : fallback;
+};
+
 export function normalizeExpense(expense) {
   return {
     id: expense.id ?? uid("exp"),
@@ -57,7 +75,7 @@ export function normalizeExpense(expense) {
     subcategory: expense.subcategory ?? "Outros",
     cardId: expense.cardId ?? null,
     cardName: expense.cardName ?? null,
-    date: expense.date ? localStamp(new Date(expense.date)) : localStamp(new Date()),
+    date: expenseDate(expense.date),
   };
 }
 
@@ -68,8 +86,8 @@ export function normalizeCard(card) {
     bank: card.bank ?? "",
     limit: round2(card.limit ?? 0),
     used: round2(card.used ?? 0),
-    closingDay: Number(card.closingDay) || 1,
-    dueDay: Number(card.dueDay) || 10,
+    closingDay: dayOfMonth(card.closingDay, 1),
+    dueDay: dayOfMonth(card.dueDay, 10),
   };
 }
 

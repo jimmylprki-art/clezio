@@ -15,7 +15,7 @@ import {
   daysUntilDue,
   recommendCard,
 } from "../lib/finance.js";
-import { brl, pct, round2 } from "../lib/format.js";
+import { brl, parseMoney, pct, round2 } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
 import {
   Badge,
@@ -37,7 +37,7 @@ export default function Cards() {
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
 
-  const value = round2(Number(String(amount).replace(",", ".")) || 0);
+  const value = round2(parseMoney(amount) ?? 0);
   const recommendation = useMemo(() => recommendCard(cards, value), [cards, value]);
 
   return (
@@ -210,8 +210,8 @@ function CardModal({ open, card, onClose, onSave }) {
     onSave({
       name: form.name.trim(),
       bank: form.bank.trim(),
-      limit: round2(Number(String(form.limit).replace(",", ".")) || 0),
-      used: round2(Number(String(form.used).replace(",", ".")) || 0),
+      limit: round2(parseMoney(form.limit) ?? 0),
+      used: round2(parseMoney(form.used) ?? 0),
       closingDay: Number(form.closingDay) || 1,
       dueDay: Number(form.dueDay) || 10,
     });

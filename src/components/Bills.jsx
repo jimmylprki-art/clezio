@@ -18,7 +18,7 @@ import {
   isBillSettled,
   manifesto,
 } from "../lib/finance.js";
-import { brl, dayLabel, dueLabel, daysUntil, monthLabel, round2, todayISO } from "../lib/format.js";
+import { brl, dayLabel, dueLabel, daysUntil, monthLabel, parseMoney, round2, todayISO } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
 import {
   Badge,
@@ -221,12 +221,12 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
 
 function PaymentModal({ bill, onClose }) {
   const { actions } = useFinance();
-  const [value, setValue] = useState(() => (bill ? String(billRemaining(bill)) : ""));
+  const [value, setValue] = useState(() => (bill ? String(billRemaining(bill)).replace(".", ",") : ""));
 
   if (!bill) return null;
 
   const remaining = billRemaining(bill);
-  const parsed = round2(Number(String(value).replace(/\./g, "").replace(",", ".")) || 0);
+  const parsed = round2(parseMoney(value) ?? 0);
   const willSettle = parsed >= remaining - 0.005;
 
   const submit = (event) => {
@@ -308,7 +308,7 @@ function NewBillModal({ open, onClose }) {
 
   const submit = (event) => {
     event.preventDefault();
-    const amount = round2(Number(String(form.amount).replace(/\./g, "").replace(",", ".")) || 0);
+    const amount = round2(parseMoney(form.amount) ?? 0);
     if (!form.creditor.trim() || amount <= 0) return;
 
     actions.addBill({

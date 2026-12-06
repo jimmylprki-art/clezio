@@ -19,14 +19,50 @@ const BRL_COMPACT = new Intl.NumberFormat("pt-BR", {
   maximumFractionDigits: 1,
 });
 
+/**
+ * Lê um valor em dinheiro digitado por uma pessoa, no jeito brasileiro ou não:
+ * "1.234,56", "1234,56", "1,234.56", "42.90", "12.000", "R$ 350", "-10,5".
+ *
+ * Regras: com ponto e vírgula juntos, o último separador é o decimal; só
+ * vírgula é decimal (várias vírgulas são milhar); só ponto é decimal, exceto
+ * quando separa grupos de três dígitos ("12.000", "1.234.567").
+ * Devolve null quando não há número.
+ */
+export function parseMoney(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string") return null;
+  let text = value.trim();
+  if (!text) return null;
+  const negative = /^-|^\(.*\)$|-$/.test(text.replace(/r\$\s*/i, ""));
+  text = text.replace(/[^\d.,]/g, "");
+  if (!/\d/.test(text)) return null;
+
+  const lastDot = text.lastIndexOf(".");
+  const lastComma = text.lastIndexOf(",");
+  let normalized;
+  if (lastDot >= 0 && lastComma >= 0) {
+    const decimal = lastDot > lastComma ? "." : ",";
+    const thousands = decimal === "." ? "," : ".";
+    normalized = text.split(thousands).join("").replace(decimal, ".");
+  } else if (lastComma >= 0) {
+    const parts = text.split(",");
+    normalized = parts.length > 2 ? parts.join("") : parts.join(".");
+  } else if (lastDot >= 0) {
+    const grouped = /^\d{1,3}(\.\d{3})+$/.test(text) && !/^0\./.test(text);
+    const parts = text.split(".");
+    normalized = grouped || parts.length > 2 ? parts.join("") : text;
+  } else {
+    normalized = text;
+  }
+
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed)) return null;
+  return negative ? -parsed : parsed;
+}
+
 export function toNumber(value) {
   if (typeof value === "number") return Number.isFinite(value) ? value : 0;
-  if (typeof value === "string") {
-    const normalized = value.trim().replace(/\s/g, "").replace(",", ".");
-    const parsed = Number(normalized);
-    return Number.isFinite(parsed) ? parsed : 0;
-  }
-  return 0;
+  return parseMoney(value) ?? 0;
 }
 
 export const brl = (value) => BRL.format(toNumber(value));

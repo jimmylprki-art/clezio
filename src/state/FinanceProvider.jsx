@@ -15,7 +15,7 @@ import {
   portfolioTotals,
   spendingByCategory,
 } from "../lib/finance.js";
-import { brl, round2, toNumber, uid } from "../lib/format.js";
+import { brl, currentMonthKey, round2, toNumber, uid } from "../lib/format.js";
 import { backend, hasFirebase, loadLocal, migrateLegacy, saveLocal, saveRemote, watchRemote } from "../lib/persistence.js";
 import { signInWithEmail, signOutUser, signUpWithEmail, watchAuth } from "../lib/auth.js";
 import { FinanceContext } from "./financeContext.js";
@@ -32,9 +32,13 @@ import {
 export function FinanceProvider({ children }) {
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(!hasFirebase);
-  const [state, setState] = useState(() =>
-    hasFirebase ? createInitialState({ seeded: false }) : hydrate(loadLocal()) ?? createInitialState(),
-  );
+  const [state, setState] = useState(() => {
+    if (hasFirebase) return createInitialState({ seeded: false });
+    const stored = hydrate(loadLocal()) ?? createInitialState();
+    // O app sempre abre no mês corrente: antes, quem abria em janeiro caía
+    // no último mês visto (dezembro) e via o saldo errado.
+    return { ...stored, settings: { ...stored.settings, activeMonth: currentMonthKey() } };
+  });
   const [now, setNow] = useState(() => Date.now());
   const [sync, setSync] = useState({
     backend,
@@ -89,7 +93,9 @@ export function FinanceProvider({ children }) {
         const next = hydrate(remote);
         if (!next) return;
         skipSave.current = true;
-        setState(next);
+        // O mês em tela é de cada dispositivo: a sincronização não pode
+        // arrastar quem está olhando outubro para o mês que o celular salvou.
+        setState((prev) => ({ ...next, settings: { ...next.settings, activeMonth: prev.settings.activeMonth } }));
         setSync((current) => ({ ...current, status: "online", error: null }));
       },
       (error) => setSync((current) => ({ ...current, status: "offline", error: String(error?.message ?? error) })),
@@ -101,7 +107,9 @@ export function FinanceProvider({ children }) {
   useEffect(() => {
     if (!hasFirebase) return undefined;
     let unsubscribe = () => {};
+    let cancelled = false;
     watchAuth(async (nextUser) => {
+      if (cancelled) return;
       setUser(nextUser);
       setAuthReady(true);
       if (!nextUser) {
@@ -117,9 +125,15 @@ export function FinanceProvider({ children }) {
         setSync((current) => ({ ...current, status: "connecting", error: null }));
       }
     }).then((unsub) => {
-      unsubscribe = unsub;
+      // Se o efeito já foi desmontado (StrictMode, troca de tela), o listener
+      // chegou tarde: desliga na hora em vez de vazar um segundo observador.
+      if (cancelled) unsub();
+      else unsubscribe = unsub;
     });
-    return () => unsubscribe();
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, []);
 
   /* -------------------------------------------------------------- alarmes */
