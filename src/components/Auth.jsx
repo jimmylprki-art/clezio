@@ -42,7 +42,7 @@ export default function Auth({ onSignIn, onSignUp }) {
 
   const titles = {
     signin: ["Entrar", "Use o e-mail e a senha da sua conta."],
-    signup: ["Criar conta", "Cadastre um e-mail e uma senha (mínimo 6 caracteres)."],
+    signup: ["Criar conta", "Cadastre um e-mail e uma senha (mínimo 8 caracteres)."],
     reset: ["Esqueci a senha", "Enviamos um link para o seu e-mail."],
   };
   const [title, subtitle] = titles[mode];
@@ -79,7 +79,7 @@ export default function Auth({ onSignIn, onSignUp }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                minLength={6}
+                minLength={mode === "signup" ? 8 : 6}
               />
             </Field>
           ) : null}
