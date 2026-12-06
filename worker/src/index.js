@@ -128,26 +128,50 @@ async function callProvider(provider, env, body) {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(25_000),
   });
-  if (!res.ok) throw new Error(`http_${res.status}`);
+  if (!res.ok) {
+    // Mensagem curta do provedor (ex.: "model_not_found", "invalid_api_key"); nunca ecoa a chave.
+    let code = "";
+    try {
+      const data = await res.json();
+      code = String(data?.error?.code || data?.error?.type || data?.error?.status || "").replace(/[^\w.-]/g, "").slice(0, 40);
+    } catch {
+      /* corpo sem JSON */
+    }
+    throw new Error(`http_${res.status}${code ? `:${code}` : ""}`);
+  }
   const data = await res.json();
   const text = data?.choices?.[0]?.message?.content;
   if (!text) throw new Error("empty");
   return text;
 }
 
-/** Tenta cada provedor com chave, na ordem; devolve o primeiro que responder. */
+/**
+ * Tenta cada provedor com chave, na ordem; devolve o primeiro que responder.
+ * `attempts` diz o que aconteceu com cada um (só códigos, nunca chave ou
+ * conteúdo), para diagnosticar um 502 sem abrir os logs.
+ */
 async function firstAnswer(env, buildBody, parse = (text) => text) {
+  const attempts = [];
   for (const provider of providerOrder(env)) {
-    if (!env[provider.keyEnv]) continue;
+    if (!env[provider.keyEnv]) {
+      attempts.push({ provider: provider.id, result: "no_key" });
+      continue;
+    }
     const body = buildBody(provider);
-    if (!body.model) continue; // provedor sem modelo para esta tarefa (ex.: visão no Groq)
+    if (!body.model) {
+      attempts.push({ provider: provider.id, result: "no_model_for_task" }); // ex.: visão no Groq
+      continue;
+    }
     try {
-      return { provider: provider.id, value: parse(await callProvider(provider, env, body)) };
-    } catch {
+      return { provider: provider.id, value: parse(await callProvider(provider, env, body)), attempts };
+    } catch (error) {
       // cota, erro do provedor, timeout ou JSON ilegível: tenta o próximo
+      const result = String(error?.name === "TimeoutError" ? "timeout" : error?.message || "error").slice(0, 60);
+      attempts.push({ provider: provider.id, result });
+      console.log(`clezio-ia: ${provider.id} falhou: ${result}`);
     }
   }
-  return null;
+  return { attempts };
 }
 
 /* ------------------------------------------------------------------ ações */
@@ -176,7 +200,7 @@ async function chat(payload, env, origin) {
     temperature: 0.4,
     max_tokens: 1024,
   }));
-  if (!answer) return json({ error: "all_providers_failed" }, 502, origin);
+  if (!answer.provider) return json({ error: "all_providers_failed", attempts: answer.attempts }, 502, origin);
   return json({ text: answer.value, sources: [], provider: answer.provider }, 200, origin);
 }
 
@@ -204,7 +228,7 @@ async function extract(payload, env, origin) {
     }),
     parseLenientJSON,
   );
-  if (!answer) return json({ error: "all_providers_failed" }, 502, origin);
+  if (!answer.provider) return json({ error: "all_providers_failed", attempts: answer.attempts }, 502, origin);
   return json(answer.value, 200, origin);
 }
 

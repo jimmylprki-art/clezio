@@ -41,11 +41,22 @@ describe("worker · chat", () => {
     expect((await res.json()).provider).toBe("gemini");
   });
 
-  it("todos falham → 502, e o app cai no modo local", async () => {
-    mockFetch(() => new Response("{}", { status: 503 }));
+  it("todos falham → 502 com diagnóstico por provedor, sem a chave", async () => {
+    mockFetch((url) =>
+      url.includes("groq")
+        ? new Response(JSON.stringify({ error: { code: "model_not_found", message: "x" } }), { status: 404 })
+        : new Response("{}", { status: 503 }),
+    );
     const res = await worker.fetch(post({ action: "chat", message: "oi" }), env());
     expect(res.status).toBe(502);
-    expect((await res.json()).error).toBe("all_providers_failed");
+    const body = await res.json();
+    expect(body.error).toBe("all_providers_failed");
+    expect(body.attempts).toEqual([
+      { provider: "groq", result: "http_404:model_not_found" },
+      { provider: "gemini", result: "http_503" },
+      { provider: "openrouter", result: "no_key" },
+    ]);
+    expect(JSON.stringify(body)).not.toContain("Bearer");
   });
 
   it("pula provedor sem chave", async () => {
