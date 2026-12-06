@@ -5,6 +5,7 @@
  * recarrega a árvore inteira quando um normalizador muda.
  */
 import manifesto from "../data/manifesto.json";
+import { normalizeHomeHidden } from "../lib/homeSections.js";
 import { currentMonthKey, parseDay, round2, toISODay, uid } from "../lib/format.js";
 import {
   SUPPLIER_CATEGORY,
@@ -124,6 +125,7 @@ export function createInitialState({ seeded = true } = {}) {
       alertsEnabled: true,
       activeMonth: currentMonthKey(),
       budgets: {},
+      homeHidden: [],
       seededOn: toISODay(),
     },
   };
@@ -152,6 +154,7 @@ export function hydrate(raw) {
       ...base.settings,
       ...(raw.settings ?? {}),
       budgets: { ...(raw.settings?.budgets ?? {}) },
+      homeHidden: normalizeHomeHidden(raw.settings?.homeHidden),
       activeMonth: raw.settings?.activeMonth ?? base.settings.activeMonth,
     },
   };

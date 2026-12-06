@@ -177,9 +177,9 @@ export default function Team() {
               <div key={bill.id} className="space-y-1">
                 <div className="flex items-center justify-between gap-2 px-1">
                   <p className="truncate text-xs font-semibold text-primary-dark">{bill.creditor}</p>
-                  <button
-                    type="button"
-                    className="text-[10px] font-semibold text-slate-400 hover:text-red-600"
+                  <IconButton
+                    label="Excluir pagamento"
+                    className="size-8 rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-600"
                     onClick={() =>
                       setConfirmAsk({
                         title: "Excluir este pagamento?",
@@ -189,8 +189,8 @@ export default function Team() {
                       })
                     }
                   >
-                    excluir
-                  </button>
+                    <Trash2 className="size-4" />
+                  </IconButton>
                 </div>
                 <ul>
                   <PendingRow bill={bill} person={null} onPay={() => setPayTarget(bill)} onPhoto={setPhotoBill} />
@@ -485,7 +485,7 @@ function History({ bills, person, onReopen, onDelete, onPhoto, onConfirm }) {
                   ))}
                 </ul>
               ) : null}
-              <div className="mt-1 flex justify-end gap-1">
+              <div className="mt-1 flex items-center justify-end gap-1">
                 {status === "pending" ? null : (
                   <button
                     type="button"
@@ -502,9 +502,9 @@ function History({ bills, person, onReopen, onDelete, onPhoto, onConfirm }) {
                     desfazer baixas
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="text-[10px] font-semibold text-slate-400 hover:text-red-600"
+                <IconButton
+                  label="Excluir pagamento"
+                  className="size-7 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
                   onClick={() =>
                     onConfirm({
                       title: "Excluir este pagamento?",
@@ -514,8 +514,8 @@ function History({ bills, person, onReopen, onDelete, onPhoto, onConfirm }) {
                     })
                   }
                 >
-                  excluir
-                </button>
+                  <Trash2 className="size-3.5" />
+                </IconButton>
               </div>
             </li>
           );

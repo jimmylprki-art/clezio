@@ -6,12 +6,14 @@ import {
   Mic,
   PiggyBank,
   Plus,
+  SlidersHorizontal,
   Receipt,
   Sparkles,
   Wallet,
 } from "lucide-react";
 import { canIBuy, cardAvailable, cardUtilization, manifesto } from "../lib/finance.js";
 import { classify } from "../lib/localAdvisor.js";
+import { HOME_SECTIONS, toggleHomeSection } from "../lib/homeSections.js";
 import { dedupeStatement, parseStatement } from "../lib/importStatement.js";
 import { brl, dueLabel, momentLabel, monthLabel, parseMoney, pct } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
@@ -23,6 +25,7 @@ import {
   EmptyState,
   Field,
   Input,
+  Modal,
   Money,
   ProgressBar,
   Hero,
@@ -45,6 +48,11 @@ export default function Dashboard({ onAsk, onNavigate }) {
   const [importNotice, setImportNotice] = useState("");
   const [importing, setImporting] = useState(false);
   const fileInputRef = useRef(null);
+  const [customizing, setCustomizing] = useState(false);
+  const hidden = settings.homeHidden ?? [];
+  const show = (id) => !hidden.includes(id);
+  // Par lado a lado no computador só quando os dois aparecem.
+  const pairClass = (a, b) => `grid gap-4 ${show(a) && show(b) ? "lg:grid-cols-2" : ""}`;
 
   return (
     <div className="space-y-4">
@@ -63,17 +71,22 @@ export default function Dashboard({ onAsk, onNavigate }) {
         ]}
       />
 
-      <AlertStrip onOpenBills={() => onNavigate("bills")} />
+      {show("alerts") ? <AlertStrip onOpenBills={() => onNavigate("bills")} /> : null}
 
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <QuickAction icon={Plus} label="Novo boleto" onClick={() => onNavigate("bills", { openNew: true })} />
-        <QuickAction icon={Mic} label="Falar gasto" onClick={() => onNavigate("assistant")} />
-        <QuickAction icon={Camera} label="Foto do boleto" onClick={() => onNavigate("assistant", { openCamera: true })} />
-      </div>
+      {show("quick") ? (
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          <QuickAction icon={Plus} label="Novo boleto" onClick={() => onNavigate("bills", { openNew: true })} />
+          <QuickAction icon={Mic} label="Falar gasto" onClick={() => onNavigate("assistant")} />
+          <QuickAction icon={Camera} label="Foto do boleto" onClick={() => onNavigate("assistant", { openCamera: true })} />
+        </div>
+      ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-      <Thermometer buckets={buckets} income={settings.income} onIncome={(value) => actions.setSettings({ income: value })} />
+      <div className={pairClass("thermometer", "canBuy")}>
+      {show("thermometer") ? (
+        <Thermometer buckets={buckets} income={settings.income} onIncome={(value) => actions.setSettings({ income: value })} />
+      ) : null}
 
+      {show("canBuy") ? (
       <Card>
         <SectionHeading icon={Sparkles} title="Posso comprar?" hint="Resposta auditável sobre a sua renda e os compromissos do mês." />
         <form className="flex flex-col gap-2 sm:flex-row sm:items-end" onSubmit={(event) => event.preventDefault()}>
@@ -89,8 +102,10 @@ export default function Dashboard({ onAsk, onNavigate }) {
           <p className="mt-3 text-xs text-slate-400">Digite um valor para avaliar.</p>
         )}
       </Card>
+      ) : null}
       </div>
 
+      {show("cards") ? (
       <section>
         <SectionHeading
           icon={CreditCard}
@@ -105,9 +120,9 @@ export default function Dashboard({ onAsk, onNavigate }) {
         {cards.length === 0 ? (
           <EmptyState icon={CreditCard} title="Nenhum cartão cadastrado" description="Cadastre um cartão para o otimizador sugerir onde passar cada compra." />
         ) : (
-          <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {cards.map((card) => (
-              <article key={card.id} className="w-[78%] shrink-0 snap-center rounded-3xl bg-white p-4 ring-1 ring-primary/5 sm:w-auto">
+              <article key={card.id} className="rounded-3xl bg-white p-4 ring-1 ring-primary/5">
                 <div className="flex items-center justify-between">
                   <p className="truncate text-sm font-bold text-primary-dark">{card.name}</p>
                   <Badge tone={cardUtilization(card) > 0.8 ? "danger" : cardUtilization(card) > 0.5 ? "warn" : "success"}>
@@ -130,7 +145,9 @@ export default function Dashboard({ onAsk, onNavigate }) {
           </div>
         )}
       </section>
+      ) : null}
 
+      {show("import") ? (
       <Card>
         <SectionHeading icon={Receipt} title="Importar extrato / fatura" hint="OFX ou CSV. Só os débitos viram lançamentos (créditos são ignorados)." />
         <input
@@ -218,8 +235,10 @@ export default function Dashboard({ onAsk, onNavigate }) {
           </div>
         ) : null}
       </Card>
+      ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className={pairClass("upcoming", "recent")}>
+      {show("upcoming") ? (
       <section>
         <SectionHeading
           icon={Receipt}
@@ -263,7 +282,9 @@ export default function Dashboard({ onAsk, onNavigate }) {
           </div>
         )}
       </section>
+      ) : null}
 
+      {show("recent") ? (
       <section>
         <SectionHeading icon={Wallet} title="Últimos lançamentos" />
         {recent.length === 0 ? (
@@ -285,8 +306,10 @@ export default function Dashboard({ onAsk, onNavigate }) {
           </ul>
         )}
       </section>
+      ) : null}
       </div>
 
+      {show("ask") ? (
       <section>
         <SectionHeading icon={Sparkles} title="Pergunte ao Secretário" hint="Respostas sobre os seus próprios números." />
         <div className="grid gap-2 sm:grid-cols-2">
@@ -303,6 +326,47 @@ export default function Dashboard({ onAsk, onNavigate }) {
           ))}
         </div>
       </section>
+      ) : null}
+
+      <div className="flex justify-center pt-2">
+        <Button size="sm" variant="ghost" onClick={() => setCustomizing(true)}>
+          <SlidersHorizontal className="size-4" /> Personalizar início
+        </Button>
+      </div>
+
+      <Modal
+        open={customizing}
+        title="Personalizar início"
+        description="Escolha o que aparece na tela inicial. O resumo do topo fica sempre."
+        onClose={() => setCustomizing(false)}
+      >
+        <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl ring-1 ring-primary/5">
+          {HOME_SECTIONS.map((section) => {
+            const on = show(section.id);
+            return (
+              <li key={section.id}>
+                <label className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+                  <span className="text-sm font-medium text-primary-dark">{section.label}</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-checked={on}
+                    checked={on}
+                    onChange={() => actions.setSettings({ homeHidden: toggleHomeSection(hidden, section.id) })}
+                    className="peer sr-only"
+                  />
+                  <span
+                    aria-hidden
+                    className={`relative h-6 w-11 shrink-0 rounded-full transition peer-focus-visible:ring-4 peer-focus-visible:ring-primary-bright/20 ${on ? "bg-primary-bright" : "bg-slate-200"}`}
+                  >
+                    <span className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${on ? "left-5.5" : "left-0.5"}`} />
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      </Modal>
     </div>
   );
 }
