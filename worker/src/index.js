@@ -16,6 +16,8 @@
 
 import { verifyIdToken } from "./firebaseAuth.js";
 import { handleInbox } from "./inbox.js";
+import { handlePush, runDuePush } from "./push.js";
+import { createD1PushStore } from "./pushStore.js";
 import { createD1Store } from "./store.js";
 
 const PROVIDERS = {
@@ -242,8 +244,30 @@ async function extract(payload, env, origin) {
 }
 
 export default {
+  /** Cron (wrangler.toml): a cada minuto envia os alarmes por push que chegaram na hora. */
+  async scheduled(_event, env, ctx) {
+    const store = env.__TEST_PUSH_STORE__ ?? createD1PushStore(env.DB);
+    ctx.waitUntil(runDuePush(env, store).then((r) => r.alarms && console.log(`clezio-push: ${r.alarms} alarme(s), ${r.sent} envio(s)`)));
+  },
+
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
+    if (path.startsWith("/api/push/")) {
+      try {
+        const store = env.__TEST_PUSH_STORE__ ?? createD1PushStore(env.DB);
+        return await handlePush(request, env, store, {
+          siteOrigin: (o) => (o ? originAllowed(o, env) : null),
+          verify: (token) =>
+            env.FIREBASE_PROJECT_ID
+              ? verifyIdToken(token, env.FIREBASE_PROJECT_ID, env.__TEST_KEYS__ ? { getKeys: async () => env.__TEST_KEYS__ } : {})
+              : Promise.resolve(null),
+        });
+      } catch (error) {
+        console.log(`clezio-push: erro em ${path}: ${String(error?.message ?? error).slice(0, 120)}`);
+        const origin = originAllowed(request.headers.get("Origin") || "", env);
+        return json({ error: "server_error" }, 500, origin);
+      }
+    }
     if (path === "/lancar" || path.startsWith("/lancar/") || path.startsWith("/api/")) {
       // Erros também levam CORS para o site do dono: senão o navegador
       // mostra "sem conexão" quando o problema é configuração ou limite.

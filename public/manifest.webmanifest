@@ -1,0 +1,16 @@
+{
+  "name": "Clézio · Secretário de Bolso",
+  "short_name": "Clézio",
+  "description": "Assistente pessoal: boletos, cartões, equipe e alarmes de vencimento.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f0f7ff",
+  "theme_color": "#0A1D4D",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { alertsFor, playAlarmTone, showNotification, upcomingAlerts } from "../lib/alarm.js";
 import { cancelNativeAlarms, isNativeApp, syncNativeAlarms } from "../lib/nativeAlarms.js";
+import { disablePush, syncPushAlarms } from "../lib/pushClient.js";
 import {
   applyPayment,
   billRemaining,
@@ -178,10 +179,11 @@ export function FinanceProvider({ children }) {
   const alarmsReady = !hasFirebase || Boolean(user && remoteLoaded);
   const alarmDay = new Date(now).toDateString();
   useEffect(() => {
-    if (!alarmsReady || !isNativeApp()) return undefined;
+    if (!alarmsReady) return undefined;
     const timer = setTimeout(() => {
       const plan = state.settings.alertsEnabled ? { bills: state.bills, people: state.people } : { bills: [], people: [] };
-      syncNativeAlarms(plan).catch(() => {});
+      // App instalado: agenda no próprio celular. Navegador: o servidor manda por push.
+      (isNativeApp() ? syncNativeAlarms(plan) : syncPushAlarms(plan)).catch(() => {});
     }, 1500);
     return () => clearTimeout(timer);
   }, [alarmsReady, state.bills, state.people, state.settings.alertsEnabled, alarmDay]);
@@ -426,6 +428,7 @@ export function FinanceProvider({ children }) {
 
   const signOut = useCallback(async () => {
     await cancelNativeAlarms();
+    await disablePush();
     await signOutUser();
     // Nada da conta fica no aparelho, e a página recomeça do zero (a chave do
     // link e a sincronização ficam em memória até recarregar).

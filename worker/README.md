@@ -34,3 +34,16 @@ re-run do "Deploy to GitHub Pages").
 ## Privacidade
 No plano grátis do Gemini, o Google pode usar o conteúdo para melhorar os produtos dele.
 Por isso o Groq vem primeiro. Para não usar o Gemini, não cadastre `GEMINI_API_KEY`.
+
+## Alarmes por push (tela desligada)
+
+Uma vez só, dentro da pasta `worker`:
+
+```powershell
+node scripts/vapid-key.mjs | npx wrangler secret put VAPID_PRIVATE_JWK
+npx wrangler deploy
+```
+
+O cron do `wrangler.toml` roda a cada minuto e envia os alarmes que chegaram
+na hora. No app: Preferências → "Ativar alarmes neste aparelho" (no iPhone,
+abra o Clézio pela Tela de Início).

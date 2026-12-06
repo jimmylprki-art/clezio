@@ -1,5 +1,6 @@
 /* Service worker para alarmes fora da aba (dossiê 5.2).
  * Sem cache de arquivos de propósito: o app sempre carrega a versão mais nova.
+ * Recebe os alarmes por push do servidor (tela desligada, app fechado).
  * Caminhos relativos ao escopo (o app roda em /clezio/ no GitHub Pages). */
 const BASE = self.registration.scope;
 self.addEventListener("install", () => {
@@ -21,6 +22,11 @@ self.addEventListener("push", (event) => {
   const options = {
     body: data.body || "Você tem um boleto vencendo.",
     tag: data.tag || "clezio-bill",
+    icon: new URL("icon-192.png", BASE).href,
+    badge: new URL("icon-192.png", BASE).href,
+    renotify: true,
+    // Fica na tela até a pessoa tocar (Android/desktop; o iPhone segue o padrão dele).
+    requireInteraction: true,
     data: data.url ? new URL(data.url, BASE).href : BASE,
   };
   event.waitUntil(self.registration.showNotification(title, options));

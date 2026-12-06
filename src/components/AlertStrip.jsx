@@ -6,6 +6,7 @@ import {
   requestNotificationPermission,
 } from "../lib/alarm.js";
 import { dueLabel } from "../lib/format.js";
+import { enablePush, pushAvailability, syncPushAlarms } from "../lib/pushClient.js";
 import { useFinance } from "../state/financeContext.js";
 import { Badge, Button, Money } from "./ui/primitives.jsx";
 
@@ -14,7 +15,7 @@ import { Badge, Button, Money } from "./ui/primitives.jsx";
  * sai quando o saldo zera. `alerts` já vem ordenado por urgência.
  */
 export default function AlertStrip({ onOpenBills }) {
-  const { alerts, settings } = useFinance();
+  const { alerts, settings, user, bills, people } = useFinance();
   const [permission, setPermission] = useState(notificationPermission());
 
   if (!alerts.length) return null;
@@ -38,7 +39,18 @@ export default function AlertStrip({ onOpenBills }) {
             <Button
               size="sm"
               variant="secondary"
-              onClick={async () => setPermission(await requestNotificationPermission())}
+              onClick={async () => {
+                // Logado e com push: liga o alarme com a tela desligada; senão, só a permissão.
+                if (user && pushAvailability() === "ready") {
+                  try {
+                    await enablePush();
+                    await syncPushAlarms({ bills, people });
+                  } catch {
+                    /* cai na permissão simples */
+                  }
+                }
+                setPermission(await requestNotificationPermission());
+              }}
             >
               Ativar avisos
             </Button>

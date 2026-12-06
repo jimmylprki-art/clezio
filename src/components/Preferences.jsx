@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { BellRing, Check, Copy, Eye, EyeOff, Inbox, LogOut, RefreshCw, ShieldCheck, Sparkles, UserRound, Volume2, Wallet } from "lucide-react";
 import { backend } from "../lib/persistence.js";
 import { exactAlarmStatus, isNativeApp, openExactAlarmSettings } from "../lib/nativeAlarms.js";
+import { disablePush, enablePush, pushAvailability, pushEnabled, syncPushAlarms, testPush } from "../lib/pushClient.js";
 import { isAiEnabled, usesProxy } from "../lib/ai.js";
 import { brl, parseMoney } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
@@ -89,6 +90,7 @@ export default function Preferences({ open, onClose }) {
         />
       </div>
       <ExactAlarmHint />
+      <PushAlarms />
 
       <div className="rounded-2xl bg-slate-50 p-3">
         <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
@@ -294,6 +296,77 @@ function ExactAlarmHint() {
       <Button size="sm" variant="secondary" className="shrink-0" onClick={openExactAlarmSettings}>
         Permitir
       </Button>
+    </div>
+  );
+}
+
+/** Navegador / Tela de Início: alarmes por push, com a tela desligada. */
+function PushAlarms() {
+  const { user, bills, people, settings } = useFinance();
+  const [on, setOn] = useState(pushEnabled());
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  if (isNativeApp() || !user) return null;
+  const availability = pushAvailability();
+
+  const run = async (task, done) => {
+    setBusy(true);
+    setMessage("");
+    try {
+      await task();
+      setMessage(done);
+    } catch (error) {
+      setMessage(error?.message || "Não deu certo. Tente de novo.");
+    } finally {
+      setBusy(false);
+      setOn(pushEnabled());
+    }
+  };
+
+  return (
+    <div className="rounded-2xl bg-slate-50 p-3">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
+        <BellRing className="size-3.5" /> Alarme com a tela desligada
+      </p>
+      <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+        {availability === "needs-home-screen"
+          ? "No iPhone: toque em Compartilhar → Adicionar à Tela de Início, abra o Clézio pelo ícone e volte aqui."
+          : availability === "denied"
+            ? "As notificações estão bloqueadas para este site. Libere nas configurações do navegador e tente de novo."
+            : availability === "unsupported"
+              ? "Este navegador não recebe alarmes por push. Use o Chrome no Android ou o Clézio na Tela de Início do iPhone."
+              : on
+                ? "Ligado neste aparelho: o servidor manda o alarme às 08:30, mesmo com o app fechado."
+                : "Receba os alarmes às 08:30 mesmo com o app fechado e a tela desligada."}
+      </p>
+      {availability === "ready" ? (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {on ? (
+            <>
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(testPush, "Teste enviado. Deve chegar em alguns segundos.")}>
+                <Volume2 className="size-3.5" /> Testar
+              </Button>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(disablePush, "Alarmes desligados neste aparelho.")}>
+                Desligar
+              </Button>
+            </>
+          ) : (
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await enablePush();
+                  await syncPushAlarms(settings.alertsEnabled ? { bills, people } : { bills: [], people: [] });
+                }, "Alarmes ligados neste aparelho.")
+              }
+            >
+              <BellRing className="size-3.5" /> Ativar alarmes neste aparelho
+            </Button>
+          )}
+        </div>
+      ) : null}
+      {message ? <p className="mt-2 text-[11px] font-semibold text-primary">{message}</p> : null}
     </div>
   );
 }
