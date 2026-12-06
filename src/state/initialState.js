@@ -54,6 +54,8 @@ export function normalizeBill(bill) {
       "No vencimento (08:30)",
     ],
     notes: bill.notes ?? "",
+    // Linha digitável do boleto (só números) para copiar e colar no banco.
+    barcode: String(bill.barcode ?? bill.externalMeta?.boletoCode ?? "").replace(/\D/g, "").slice(0, 48),
     alertsSent: bill.alertsSent ?? {},
     payeeId: bill.payeeId ?? null,
     paymentMethod: bill.paymentMethod ?? null,

@@ -311,6 +311,14 @@ export function FinanceProvider({ children }) {
     }));
   }, []);
 
+  /** Edita campos simples do boleto (hoje: código de barras). */
+  const updateBill = useCallback((id, patch) => {
+    setState((prev) => ({
+      ...prev,
+      bills: prev.bills.map((bill) => (bill.id === id ? normalizeBill({ ...bill, ...patch }) : bill)),
+    }));
+  }, []);
+
   const reopenBill = useCallback((id) => {
     setState((prev) => ({
       ...prev,
@@ -442,6 +450,7 @@ export function FinanceProvider({ children }) {
       addExpense,
       removeExpense,
       addBill,
+      updateBill,
       payBill,
       reopenBill,
       removeBill,
@@ -469,6 +478,7 @@ export function FinanceProvider({ children }) {
       addExpense,
       removeExpense,
       addBill,
+      updateBill,
       payBill,
       reopenBill,
       removeBill,

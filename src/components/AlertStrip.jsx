@@ -69,7 +69,10 @@ export default function AlertStrip({ onOpenBills }) {
 
       <ul className="mt-3 space-y-2">
         {visible.map(({ bill, days }) => (
-          <li key={bill.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white/80 px-3 py-2">
+          <li
+            key={bill.id}
+            className={`flex items-center justify-between gap-3 rounded-2xl px-3 py-2 ${days <= 0 ? "bg-red-50 ring-1 ring-red-300" : "bg-white/80"}`}
+          >
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-primary-dark">{bill.creditor}</p>
               <p className="text-[11px] text-slate-500">

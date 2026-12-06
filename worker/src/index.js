@@ -66,7 +66,8 @@ const extractionPrompt = () => `Leia este documento financeiro brasileiro (bolet
 Hoje é ${today()}.
 Se o documento trouxer vencimento sem ano, assuma o ano corrente e, se a data já passou mais de 6 meses, o próximo ano.
 Categorias permitidas: Moradia, Alimentação, Transporte, Saúde, Lazer, Cartão de Crédito, Despesas Extras, Equipe.
-Responda APENAS com JSON: {"kind":"bill"|"expense","creditor","description","amount","dueDate":"AAAA-MM-DD","category","subcategory","confidence","notes"}.
+Se houver linha digitável ou código de barras de boleto, copie TODOS os números em "barcode" (só dígitos, 47 ou 48 números).
+Responda APENAS com JSON: {"kind":"bill"|"expense","creditor","description","amount","dueDate":"AAAA-MM-DD","barcode","category","subcategory","confidence","notes"}.
 Se algum campo estiver ilegível, deixe de fora e explique em "notes". Nunca invente valor.`;
 
 export function providerOrder(env) {

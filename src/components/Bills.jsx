@@ -2,8 +2,11 @@ import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   BellRing,
+  Barcode,
   CalendarClock,
+  Check,
   CheckCircle2,
+  Copy,
   Plus,
   RotateCcw,
   Trash2,
@@ -20,6 +23,7 @@ import {
 } from "../lib/finance.js";
 import { brl, dayLabel, dueLabel, daysUntil, monthLabel, parseMoney, round2, todayISO } from "../lib/format.js";
 import { isTeamBill } from "../lib/team.js";
+import { DUE_CARD, DUE_TEXT, barcodeLooksValid, cleanBarcode, dueTone, formatBarcode } from "../lib/due.js";
 import { useFinance } from "../state/financeContext.js";
 import {
   Badge,
@@ -143,19 +147,99 @@ export default function Bills({ openNew = false }) {
   );
 }
 
+/** Código de barras do boleto: copiar para pagar no app do banco, ou colar um novo. */
+export function BarcodeBox({ bill, onSave }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(bill.barcode ?? "");
+  const [copied, setCopied] = useState(false);
+  const code = cleanBarcode(bill.barcode);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setEditing(true);
+    }
+  };
+
+  if (editing) {
+    const digits = cleanBarcode(draft);
+    return (
+      <div className="mt-2 space-y-2 rounded-2xl bg-slate-50 p-2">
+        <Input
+          inputMode="numeric"
+          autoFocus
+          value={draft}
+          placeholder="Cole ou digite a linha digitável"
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <div className="flex items-center justify-between gap-2">
+          <span className={`text-[11px] ${digits && !barcodeLooksValid(digits) ? "text-amber-600" : "text-slate-400"}`}>
+            {digits ? `${digits.length} números${barcodeLooksValid(digits) ? "" : " · boleto tem 47 ou 48"}` : "Só os números contam"}
+          </span>
+          <div className="flex gap-1">
+            <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
+              Cancelar
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => {
+                onSave(digits);
+                setEditing(false);
+              }}
+            >
+              Salvar
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!code) {
+    return onSave ? (
+      <button type="button" onClick={() => setEditing(true)} className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline">
+        <Barcode className="size-3.5" /> Adicionar código de barras
+      </button>
+    ) : null;
+  }
+
+  return (
+    <div className="mt-2 flex items-center gap-2 rounded-2xl bg-slate-50 px-3 py-2">
+      <Barcode className="size-4 shrink-0 text-slate-400" />
+      <p className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-600" title={formatBarcode(code)}>
+        {formatBarcode(code)}
+      </p>
+      {onSave ? (
+        <button type="button" className="text-[11px] font-semibold text-slate-400 hover:text-primary" onClick={() => { setDraft(formatBarcode(code)); setEditing(true); }}>
+          editar
+        </button>
+      ) : null}
+      <Button size="sm" variant={copied ? "success" : "secondary"} onClick={copy} className="shrink-0">
+        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {copied ? "Copiado" : "Copiar"}
+      </Button>
+    </div>
+  );
+}
+
 function BillRow({ bill, onPay, onReopen, onDelete }) {
+  const { actions } = useFinance();
   const status = billStatus(bill);
   const remaining = billRemaining(bill);
   const days = daysUntil(bill.dueDate);
+  const tone = dueTone(bill);
   // Próximo degrau da escada que ainda está à frente (10/7/1/0 dias).
   const aheadStep = [10, 7, 1, 0].find((step) => step <= days) ?? 10;
 
   return (
-    <li className="rounded-3xl bg-white p-4 ring-1 ring-primary/5">
+    <li className={`rounded-3xl p-4 ${tone ? DUE_CARD[tone] : "bg-white ring-1 ring-primary/5"}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <p className="truncate text-sm font-bold text-primary-dark">{bill.creditor}</p>
+            {tone === "overdue" ? <Badge tone="danger">Vencido</Badge> : tone === "today" ? <Badge tone="danger">Vence hoje</Badge> : null}
             <Badge tone={STATUS_TONE[status]}>{BILL_STATUS_LABELS[status]}</Badge>
           </div>
           <p className="mt-0.5 text-[11px] text-slate-500">
@@ -164,7 +248,7 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
         </div>
         <div className="text-right">
           <Money value={remaining > 0 ? remaining : bill.totalAmount} className="block text-base font-extrabold text-primary-dark" />
-          <p className={`text-[10px] font-semibold whitespace-nowrap ${days < 0 ? "text-red-600" : days <= 3 ? "text-amber-600" : "text-slate-400"}`}>
+          <p className={`text-[11px] font-bold whitespace-nowrap ${tone ? DUE_TEXT[tone] : "text-slate-400"}`}>
             {isBillSettled(bill) ? "quitado" : dueLabel(bill.dueDate)}
           </p>
         </div>
@@ -196,6 +280,10 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
       </div>
 
       {bill.notes ? <p className="mt-2 rounded-xl bg-slate-50 px-2 py-1 text-[11px] text-slate-500">{bill.notes}</p> : null}
+
+      {!isBillSettled(bill) || bill.barcode ? (
+        <BarcodeBox key={bill.barcode} bill={bill} onSave={(barcode) => actions.updateBill(bill.id, { barcode })} />
+      ) : null}
 
       <div className="mt-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1">
@@ -299,6 +387,7 @@ function NewBillModal({ open, onClose }) {
     amount: "",
     dueDate: todayISO(),
     notes: "",
+    barcode: "",
   });
 
   const update = (patch) => setForm((current) => ({ ...current, ...patch }));
@@ -315,6 +404,7 @@ function NewBillModal({ open, onClose }) {
       totalAmount: amount,
       dueDate: form.dueDate,
       notes: form.notes.trim(),
+      barcode: cleanBarcode(form.barcode),
     });
     setForm({
       creditor: "",
@@ -323,6 +413,7 @@ function NewBillModal({ open, onClose }) {
       amount: "",
       dueDate: todayISO(),
       notes: "",
+      barcode: "",
     });
     onClose();
   };
@@ -388,6 +479,15 @@ function NewBillModal({ open, onClose }) {
 
         <Field label="Vencimento">
           <Input type="date" value={form.dueDate} onChange={(event) => update({ dueDate: event.target.value })} />
+        </Field>
+
+        <Field label="Código de barras (opcional)" hint="Cole a linha digitável para copiar na hora de pagar." className="sm:col-span-2">
+          <Input
+            inputMode="numeric"
+            value={form.barcode}
+            placeholder="23793.38128 60000.000003 …"
+            onChange={(event) => update({ barcode: event.target.value })}
+          />
         </Field>
 
         <Field label="Observações" className="sm:col-span-2">
