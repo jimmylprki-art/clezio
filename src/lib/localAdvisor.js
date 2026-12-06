@@ -349,7 +349,7 @@ export function localAnswer({ promptId, message, snapshot, buckets, state }) {
 }
 
 function billsPaidOf(snapshot) {
-  return round2(snapshot.billsPaid);
+  return round2(snapshot.paidInMonth ?? snapshot.billsPaid);
 }
 
 function billLabel(bill) {

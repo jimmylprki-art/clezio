@@ -6,7 +6,9 @@
  * de graça de `finance.js` e `alarm.js`. Aqui ficam só as regras próprias da
  * equipe: cadastro, recorrência e os resumos por pessoa.
  */
-import { billRemaining, isBillSettled } from "./finance.js";
+import { billRemaining, isBillSettled, paidInMonthOf, paymentHistory } from "./finance.js";
+
+export { paymentHistory };
 import { daysUntil, monthKeyOf, monthLabel, parseDay, parseMoney, round2, toISODay, uid } from "./format.js";
 
 export const TEAM_CATEGORY = "Equipe";
@@ -141,26 +143,8 @@ export function dueRecurringPayments(people, now = new Date()) {
 
 /* ---------------------------------------------------------------- resumos */
 
-/** Baixas de um boleto. Boleto pago antes do histórico vira uma entrada sem data. */
-export function paymentHistory(bill) {
-  if (Array.isArray(bill.payments) && bill.payments.length) return bill.payments;
-  const paid = round2(bill.paidAmount);
-  return paid > 0 ? [{ date: null, amount: paid }] : [];
-}
-
 /** Pagamento da equipe: categoria Equipe ou vínculo com uma pessoa. Única definição do app. */
 export const isTeamBill = (bill) => bill.category === TEAM_CATEGORY || Boolean(bill.payeeId);
-
-function paidInMonthOf(bills, monthKey) {
-  let total = 0;
-  for (const bill of bills) {
-    for (const payment of paymentHistory(bill)) {
-      const when = payment.date ?? bill.dueDate;
-      if (monthKeyOf(when) === monthKey) total += payment.amount;
-    }
-  }
-  return round2(total);
-}
 
 function pendingOf(bills, now) {
   const open = bills.filter((bill) => !isBillSettled(bill));

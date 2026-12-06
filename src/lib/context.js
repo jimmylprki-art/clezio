@@ -17,6 +17,7 @@ export function summarizeForAI(state, snapshot, buckets) {
     totais: {
       boletosNoMes: snapshot.billsTotal,
       boletosPagos: snapshot.billsPaid,
+      pagoNoMes: snapshot.paidInMonth,
       boletosEmAberto: snapshot.billsRemaining,
       gastosNoCartao: snapshot.expensesTotal,
       boletosVencidos: snapshot.overdueCount,

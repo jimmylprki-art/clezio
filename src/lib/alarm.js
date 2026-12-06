@@ -117,7 +117,7 @@ export async function showNotification(title, body) {
 
   if (!notificationsSupported() || Notification.permission !== "granted") return false;
   try {
-    new Notification(title, { body, icon: "/favicon.svg" });
+    new Notification(title, { body });
     return true;
   } catch {
     return false;

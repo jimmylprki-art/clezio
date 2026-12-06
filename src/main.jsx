@@ -6,7 +6,9 @@ import "./index.css";
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {
+    // Caminho relativo à base do app: no GitHub Pages ele fica em /clezio/,
+    // e "/sw.js" dava 404 (o service worker nunca era registrado).
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {
       /* sem suporte a SW o app segue funcionando com alarmes na aba */
     });
   });
