@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { BellRing, CheckCircle2, ChevronDown, ChevronUp, Copy, FileImage, Pencil, Plus, RefreshCw, Repeat, Send, Trash2, Truck, UserRound, Users, Wallet } from "lucide-react";
 import { BILL_STATUS_LABELS, billRemaining, billStatus, isBillSettled } from "../lib/finance.js";
-import { brl, currentMonthKey, dayLabel, dueLabel, daysUntil, parseMoney, todayISO } from "../lib/format.js";
+import { brl, currentMonthKey, dayLabel, dueLabel, parseMoney, todayISO } from "../lib/format.js";
 import {
   FREQUENCIES,
   PAYMENT_METHODS,
@@ -15,6 +15,8 @@ import {
   teamTotals,
 } from "../lib/team.js";
 import { useFinance } from "../state/financeContext.js";
+import { DUE_CARD, DUE_TEXT, dueTone } from "../lib/due.js";
+import { BarcodeBox } from "./Bills.jsx";
 import { PaymentModal } from "./Bills.jsx";
 import { Badge, Button, EmptyState, Field, Hero, IconButton, Input, Modal, Money, Segmented, Select, Textarea } from "./ui/primitives.jsx";
 
@@ -253,9 +255,12 @@ function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, on
   const summary = useMemo(() => personSummary(person, bills, monthKey), [person, bills, monthKey]);
   const recurrence = recurrenceLabel(person);
   const pending = summary.bills.filter((bill) => !isBillSettled(bill));
+  // O cartão inteiro fica vermelho se algum pagamento venceu ou vence em até 3 dias.
+  const tones = pending.map((bill) => dueTone(bill));
+  const tone = tones.includes("overdue") ? "overdue" : tones.includes("today") ? "today" : tones.includes("soon") ? "soon" : null;
 
   return (
-    <li className="rounded-3xl bg-white p-4 ring-1 ring-primary/5">
+    <li className={`rounded-3xl p-4 ${tone ? DUE_CARD[tone] : "bg-white ring-1 ring-primary/5"}`}>
       <button type="button" onClick={onToggle} className="flex w-full items-start justify-between gap-3 text-left" aria-expanded={open}>
         <div className="flex min-w-0 items-start gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
@@ -279,8 +284,8 @@ function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, on
         </div>
         <div className="shrink-0 text-right">
           <Money value={summary.pending} className={`block text-base font-extrabold ${summary.pending > 0 ? "text-primary-dark" : "text-emerald-600"}`} />
-          <p className={`text-[10px] font-semibold ${summary.overdue ? "text-red-600" : "text-slate-400"}`}>
-            {summary.overdue ? `${summary.overdue} em atraso` : summary.pending > 0 ? "falta pagar" : "em dia"}
+          <p className={`text-[11px] font-bold ${tone ? DUE_TEXT[tone] : "text-slate-400"}`}>
+            {summary.overdue ? `${summary.overdue} em atraso` : tone === "today" ? "vence hoje" : summary.pending > 0 ? "falta pagar" : "em dia"}
           </p>
           {open ? <ChevronUp className="ml-auto mt-1 size-4 text-slate-400" /> : <ChevronDown className="ml-auto mt-1 size-4 text-slate-400" />}
         </div>
@@ -402,14 +407,15 @@ function ExternalInfo({ bill, person, onPhoto }) {
 }
 
 function PendingRow({ bill, person, onPay, onPhoto }) {
-  const days = daysUntil(bill.dueDate);
   const isPix = !bill.paymentMethod || bill.paymentMethod === "pix";
+  const tone = dueTone(bill);
+  const { actions } = useFinance();
   return (
-    <li className="rounded-2xl bg-slate-50 px-3 py-2">
+    <li className={`rounded-2xl px-3 py-2 ${tone === "overdue" || tone === "today" ? "bg-red-100 ring-1 ring-red-300" : tone === "soon" ? "bg-rose-50 ring-1 ring-rose-200" : "bg-slate-50"}`}>
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-xs font-semibold text-slate-700">{bill.notes || "Pagamento"}</p>
-          <p className={`inline-flex items-center gap-1 text-[10px] font-semibold ${days < 0 ? "text-red-600" : days <= 3 ? "text-amber-600" : "text-slate-400"}`}>
+          <p className={`inline-flex items-center gap-1 text-[11px] font-bold ${tone ? DUE_TEXT[tone] : "text-slate-400"}`}>
             <BellRing className="size-3" /> {dueLabel(bill.dueDate)} · {brl(billRemaining(bill))}
           </p>
         </div>
@@ -418,6 +424,9 @@ function PendingRow({ bill, person, onPay, onPhoto }) {
         </Button>
       </div>
       <ExternalInfo bill={bill} person={person} onPhoto={onPhoto} />
+      {bill.paymentMethod === "boleto" && !bill.externalMeta?.boletoCode ? (
+        <BarcodeBox key={bill.barcode} bill={bill} onSave={(barcode) => actions.updateBill(bill.id, { barcode })} />
+      ) : null}
     </li>
   );
 }

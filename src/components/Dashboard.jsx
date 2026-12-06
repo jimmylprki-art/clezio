@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { canIBuy, cardAvailable, cardUtilization, manifesto } from "../lib/finance.js";
 import { classify } from "../lib/localAdvisor.js";
+import { DUE_TEXT, dueTone } from "../lib/due.js";
 import { HOME_SECTIONS, toggleHomeSection } from "../lib/homeSections.js";
 import { dedupeStatement, parseStatement } from "../lib/importStatement.js";
 import { brl, dueLabel, momentLabel, monthLabel, parseMoney, pct } from "../lib/format.js";
@@ -255,12 +256,15 @@ export default function Dashboard({ onAsk, onNavigate }) {
           <div className="divide-y divide-slate-100 overflow-hidden rounded-3xl bg-white ring-1 ring-primary/5">
             {openBills.map((bill) => {
               const remaining = bill.totalAmount - bill.paidAmount;
+              const tone = dueTone(bill);
               return (
                 <button
                   key={bill.id}
                   type="button"
                   onClick={() => onNavigate("bills")}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-primary/5"
+                  className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition ${
+                    tone === "overdue" || tone === "today" ? "bg-red-50 hover:bg-red-100" : tone === "soon" ? "bg-rose-50 hover:bg-rose-100" : "hover:bg-primary/5"
+                  }`}
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-primary-dark">{bill.creditor}</p>
@@ -273,7 +277,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
                     {bill.paidAmount > 0 ? (
                       <span className="text-[10px] font-semibold text-amber-600">parcial</span>
                     ) : (
-                      <span className="text-[10px] text-slate-400">{dueLabel(bill.dueDate)}</span>
+                      <span className={`text-[11px] font-semibold ${tone ? DUE_TEXT[tone] : "text-slate-400"}`}>{dueLabel(bill.dueDate)}</span>
                     )}
                   </div>
                 </button>

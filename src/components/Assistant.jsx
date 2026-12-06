@@ -138,6 +138,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         subcategory: parsed.subcategory ?? "Outros",
         confidence: parsed.confidence ?? 0.5,
         notes: parsed.notes ?? "",
+        barcode: String(parsed.barcode ?? "").replace(/\D/g, ""),
         cardId: "",
       });
       push({
@@ -198,6 +199,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         totalAmount: draft.amount,
         dueDate: draft.dueDate || todayISO(),
         notes: draft.notes || "Lançado pelo Secretário",
+        barcode: draft.barcode || "",
       });
       push({ role: "assistant", text: `Boleto salvo: ${draft.creditor || draft.description}, ${brl(draft.amount)}, vence em ${draft.dueDate}. O alarme já está armado.` });
     } else {
