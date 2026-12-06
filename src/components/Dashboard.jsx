@@ -105,7 +105,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
         {cards.length === 0 ? (
           <EmptyState icon={CreditCard} title="Nenhum cartão cadastrado" description="Cadastre um cartão para o otimizador sugerir onde passar cada compra." />
         ) : (
-          <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
+          <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
             {cards.map((card) => (
               <article key={card.id} className="w-[78%] shrink-0 snap-center rounded-3xl bg-white p-4 ring-1 ring-primary/5 sm:w-auto">
                 <div className="flex items-center justify-between">

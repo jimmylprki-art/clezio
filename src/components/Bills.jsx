@@ -87,7 +87,6 @@ export default function Bills({ openNew = false }) {
         stats={[
           { label: "Total", value: snapshot.billsTotal },
           { label: "Pago", value: snapshot.billsPaid },
-          { label: "Em aberto", value: snapshot.billsRemaining },
         ]}
       >
         {snapshot.overdueCount > 0 ? (

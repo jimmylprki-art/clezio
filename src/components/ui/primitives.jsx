@@ -53,8 +53,16 @@ export function Hero({ eyebrow, value, caption, action, stats, children }) {
         <div className={cx("mt-4 grid gap-2", stats.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
           {stats.map((stat) => (
             <div key={stat.label} className="flex min-w-0 flex-col justify-between gap-1 rounded-2xl bg-white/10 px-3 py-2.5">
-              <p className="truncate text-[11px] text-white/70">{stat.label}</p>
-              <Money value={stat.value} className="truncate text-sm font-bold sm:text-base" />
+              <p className="text-[11px] leading-tight text-white/70">{stat.label}</p>
+              {stats.length === 3 ? (
+                <>
+                  {/* Três blocos no celular: valor abreviado para caber inteiro. */}
+                  <Money value={stat.value} compact className="text-sm font-bold sm:hidden" />
+                  <Money value={stat.value} className="hidden text-base font-bold sm:block" />
+                </>
+              ) : (
+                <Money value={stat.value} className="text-sm font-bold sm:text-base" />
+              )}
             </div>
           ))}
         </div>
@@ -67,7 +75,7 @@ export function Hero({ eyebrow, value, caption, action, stats, children }) {
 /** Abas de filtro numa linha só: iguais no celular, rolam se não couberem. */
 export function Segmented({ options, value, onChange }) {
   return (
-    <div className="flex gap-1 overflow-x-auto rounded-2xl bg-white p-1 ring-1 ring-primary/5 [scrollbar-width:none]">
+    <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-2xl bg-white p-1 ring-1 ring-primary/5">
       {options.map((option) => (
         <button
           key={option.id}
@@ -151,7 +159,7 @@ export function Badge({ tone = "neutral", className, children }) {
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold",
+        "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap",
         tones[tone],
         className,
       )}

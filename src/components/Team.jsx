@@ -88,6 +88,12 @@ export default function Team() {
 
   const monthKey = currentMonthKey();
   const totals = useMemo(() => teamTotals(people, bills, monthKey), [people, bills, monthKey]);
+  const pendingBy = useMemo(() => {
+    const open = bills.filter((bill) => isTeamBill(bill) && !isBillSettled(bill));
+    const sum = (category) =>
+      open.filter((bill) => bill.category === category).reduce((total, bill) => total + billRemaining(bill), 0);
+    return { team: sum("Equipe"), suppliers: sum("Fornecedores") };
+  }, [bills]);
   // Contas em aberto de quem saiu do cadastro: continuam no total, então aparecem aqui também.
   const orphans = useMemo(() => {
     const ids = new Set(people.map((person) => person.id));
@@ -107,9 +113,12 @@ export default function Team() {
         eyebrow="Equipe e fornecedores · falta pagar"
         value={totals.pending}
         caption={
-          totals.pendingPeople
-            ? `${totals.pendingPeople} pessoa(s) com Pix pendente${totals.overdue ? ` · ${totals.overdue} em atraso` : ""}`
-            : "Ninguém com pagamento pendente."
+          <>
+            {totals.pendingPeople
+              ? `${totals.pendingPeople} pessoa(s) com Pix pendente${totals.overdue ? ` · ${totals.overdue} em atraso` : ""}`
+              : "Ninguém com pagamento pendente"}{" "}
+            · pago neste mês <Money value={totals.paidInMonth} className="font-semibold text-white" />
+          </>
         }
         action={
           <Button variant="secondary" size="sm" onClick={() => setEditing("new")}>
@@ -117,8 +126,8 @@ export default function Team() {
           </Button>
         }
         stats={[
-          { label: "Falta pagar", value: totals.pending },
-          { label: "Pago neste mês", value: totals.paidInMonth },
+          { label: "Equipe", value: pendingBy.team },
+          { label: "Fornecedores", value: pendingBy.suppliers },
         ]}
       />
 
