@@ -39,8 +39,15 @@ function getProvidersOrder() {
 
 export const PROVIDERS = getProvidersOrder()
 
-const proxyUrl = import.meta.env.VITE_OPENROUTER_PROXY_URL || import.meta.env.VITE_AI_PROXY_URL
+// URL do proxy serverless (functions/index.js). VITE_GEMINI_PROXY_URL é mantido
+// por compatibilidade com builds antigos.
+const proxyUrl =
+  import.meta.env.VITE_AI_PROXY_URL ||
+  import.meta.env.VITE_OPENROUTER_PROXY_URL ||
+  import.meta.env.VITE_GEMINI_PROXY_URL ||
+  ''
 export const usesProxy = Boolean(proxyUrl)
+const PROXY_PROVIDER = { id: 'proxy', label: 'Servidor', chatModel: 'proxy' }
 
 const hasAnyKey = PROVIDERS.some(p => import.meta.env[p.apiKeyEnv])
 export const isAiEnabled = Boolean(hasAnyKey || proxyUrl)
@@ -253,20 +260,63 @@ async function tryProvider(provider, messages) {
   return data.choices?.[0]?.message?.content || ''
 }
 
-// Fallback local simples
-function localAdvisorFallback(/* message, contextText */) {
-  return 'Modo local ativado.'
+// Erros que fazem a cadeia pular para o próximo provedor em vez de abortar.
+const RETRYABLE_STATUS = [401, 402, 403, 404, 429, 500, 502, 503, 504]
+
+// Chat via proxy serverless: a chave vive só no servidor.
+async function tryProxy(history, message, contextText) {
+  const res = await fetch(proxyUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'chat',
+      message,
+      contextText,
+      history: history.slice(-8).map(e => ({ role: e.role, text: e.text })),
+    }),
+    signal: AbortSignal.timeout(25_000),
+  })
+  if (!res.ok) throw { status: res.status }
+  const data = await res.json()
+  return { text: data.text || '', sources: data.sources || [] }
 }
 
-// askSecretary com cache, cooldown e fallback por provedor
-export async function askSecretary({ history = [], message, contextText }) {
-  if (!isAiEnabled || usesProxy) {
-    return { text: 'IA indisponível.', sources: [], provider: null }
-  }
+const LOCAL_PREFIX = 'Não consegui falar com a IA agora. Respondo com os seus dados:\n\n'
+const LOCAL_GENERIC = 'Não consegui falar com a IA agora. Tente de novo em instantes ou pergunte sobre gastos, boletos ou cartões do mês.'
+
+// Resposta do modo local. `localFallback` vem de quem chama (Assistant.jsx),
+// porque só ele tem snapshot/buckets/state para o localAnswer.
+function localReply(localFallback, { prefix = true } = {}) {
+  lastUsedProvider = null
+  let text = ''
+  try { text = typeof localFallback === 'function' ? String(localFallback() || '') : '' } catch { text = '' }
+  if (!text) return { text: LOCAL_GENERIC, sources: [], provider: null, local: true }
+  return { text: prefix ? LOCAL_PREFIX + text : text, sources: [], provider: null, local: true }
+}
+
+// askSecretary: cache → proxy (se configurado) → cadeia de provedores → modo local.
+// Nunca lança por falha de IA: no pior caso devolve a resposta local.
+export async function askSecretary({ history = [], message, contextText, localFallback } = {}) {
+  if (!isAiEnabled) return localReply(localFallback, { prefix: false })
+
   const cached = getCachedAnswer(message, contextText)
   if (cached) {
     lastUsedProvider = cached.provider
     return { text: cached.text, sources: cached.sources, provider: cached.provider }
+  }
+
+  if (usesProxy) {
+    try {
+      const answer = await tryProxy(history, message, contextText)
+      if (answer.text) {
+        lastUsedProvider = PROXY_PROVIDER
+        setCachedAnswer(message, contextText, answer, PROXY_PROVIDER)
+        return { ...answer, provider: PROXY_PROVIDER }
+      }
+    } catch {
+      // proxy fora do ar, timeout ou resposta inválida: segue a cadeia
+    }
+    // proxy falhou: tenta chaves diretas (se houver) e depois o modo local
   }
 
   const messages = buildMessages(message, contextText, history)
@@ -275,22 +325,20 @@ export async function askSecretary({ history = [], message, contextText }) {
     if (!isProviderAvailable(provider.id)) continue
     try {
       const text = await tryProvider(provider, messages)
+      if (!text) continue
       lastUsedProvider = provider
       const answer = { text, sources: [] }
       setCachedAnswer(message, contextText, answer, provider)
       return { ...answer, provider }
     } catch (err) {
-      if (err.status && [401,402,403,404,429,500,502,503,504].includes(err.status)) {
-        markProviderExhausted(provider.id, err.isDaily)
-        continue
-      }
-      throw err
+      // cota/erro HTTP conhecido: respeita o cooldown diário quando indicado;
+      // rede, timeout ou JSON inválido: cooldown curto de 60s.
+      const known = err?.status && RETRYABLE_STATUS.includes(err.status)
+      markProviderExhausted(provider.id, known ? err.isDaily : false)
+      continue
     }
   }
-  // todos falharam
-  return {
-    text: 'Não consegui falar com a IA agora (cota esgotada). Respondo com seus dados: ' + localAdvisorFallback(message, contextText),
-    sources: [],
-    provider: null,
-  }
+
+  // todos falharam (ou estão em cooldown)
+  return localReply(localFallback)
 }

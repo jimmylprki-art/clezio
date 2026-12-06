@@ -66,6 +66,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
           history: messages.filter((message) => !message.isError),
           message: text,
           contextText: contextAsText(state, snapshot, buckets),
+          localFallback: () => localAnswer({ promptId, message: text, snapshot, buckets, state }),
         });
         push({ role: "assistant", text: answer, sources });
       } else if (promptId) {
