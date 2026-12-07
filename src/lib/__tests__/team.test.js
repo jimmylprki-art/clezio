@@ -373,3 +373,11 @@ describe("correções da revisão", () => {
     expect(answer).not.toMatch(/ningu[eé]m cadastrad/i);
   });
 });
+
+describe("baixa com comprovante", () => {
+  it("guarda o id do comprovante na baixa", () => {
+    const bill = { id: "b", totalAmount: 100, paidAmount: 0, payments: [] };
+    const paid = applyPayment(bill, 100, new Date(2026, 11, 6, 10, 0), { receiptId: "rcp-1" });
+    expect(paid.payments.at(-1)).toMatchObject({ amount: 100, receiptId: "rcp-1" });
+  });
+});

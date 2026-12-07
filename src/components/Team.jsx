@@ -16,7 +16,7 @@ import {
 } from "../lib/team.js";
 import { useFinance } from "../state/financeContext.js";
 import { DUE_CARD, DUE_TEXT, dueTone } from "../lib/due.js";
-import { BarcodeBox } from "./Bills.jsx";
+import { BarcodeBox, ReceiptChips } from "./Bills.jsx";
 import { PaymentModal } from "./Bills.jsx";
 import { Badge, Button, EmptyState, Field, Hero, IconButton, Input, Modal, Money, Segmented, Select, Textarea } from "./ui/primitives.jsx";
 
@@ -494,6 +494,7 @@ function History({ bills, person, onReopen, onDelete, onPhoto, onConfirm }) {
                   ))}
                 </ul>
               ) : null}
+              <ReceiptChips bill={bill} />
               <div className="mt-1 flex items-center justify-end gap-1">
                 {status === "pending" ? null : (
                   <button

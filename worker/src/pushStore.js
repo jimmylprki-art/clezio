@@ -9,6 +9,7 @@ const KEEP_SENT_MS = 7 * 86_400_000;
 export function createMemoryPushStore() {
   const subs = new Map(); // endpoint → { uid, endpoint, p256dh, auth }
   const alarms = new Map(); // `${uid}|${id}` → { uid, id, at, title, body, sent }
+  const receipts = new Map();
   return {
     async addSub(uid, sub) {
       subs.set(sub.endpoint, { uid, ...sub });
@@ -36,6 +37,12 @@ export function createMemoryPushStore() {
     async cleanup(now) {
       for (const [key, alarm] of alarms) if (alarm.at < now - KEEP_SENT_MS) alarms.delete(key);
     },
+    async putReceipt(uid, id, photo) {
+      receipts.set(`${uid}|${id}`, photo);
+    },
+    async getReceipt(uid, id) {
+      return receipts.get(`${uid}|${id}`) ?? null;
+    },
     _alarms: alarms,
   };
 }
@@ -59,6 +66,13 @@ const SCHEMA = [
     PRIMARY KEY (uid, id)
   )`,
   `CREATE INDEX IF NOT EXISTS push_alarms_due ON push_alarms (sent, at)`,
+  `CREATE TABLE IF NOT EXISTS receipts (
+    uid TEXT NOT NULL,
+    id TEXT NOT NULL,
+    photo TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (uid, id)
+  )`,
 ];
 
 const schemaReady = new WeakMap();
@@ -125,6 +139,15 @@ export function createD1PushStore(db) {
     async cleanup(now) {
       await ensure();
       await db.prepare(`DELETE FROM push_alarms WHERE at < ?1`).bind(now - KEEP_SENT_MS).run();
+    },
+    async putReceipt(uid, id, photo) {
+      await ensure();
+      await db.prepare(`INSERT INTO receipts (uid, id, photo, created_at) VALUES (?1, ?2, ?3, ?4)`).bind(uid, id, photo, new Date().toISOString()).run();
+    },
+    async getReceipt(uid, id) {
+      await ensure();
+      const row = await db.prepare(`SELECT photo FROM receipts WHERE uid = ?1 AND id = ?2`).bind(uid, id).first();
+      return row?.photo ?? null;
     },
   };
 }
