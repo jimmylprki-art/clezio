@@ -131,7 +131,7 @@ export default function Preferences({ open, onClose }) {
           <RefreshCw className="size-3.5" /> Reiniciar dados
         </p>
         <p className="mt-1 text-[11px] text-slate-500">
-          Volta para os dados de exemplo. Apaga os lançamentos, boletos e cadastros feitos neste aparelho.
+          Apaga todos os boletos, gastos, cartões e cadastros desta conta, em todos os aparelhos. Não dá para desfazer.
         </p>
         {confirmReset ? (
           <div className="mt-2 flex gap-2">
@@ -144,7 +144,7 @@ export default function Preferences({ open, onClose }) {
                 onClose();
               }}
             >
-              Confirmar reinício
+              Apagar tudo desta conta
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setConfirmReset(false)}>
               Cancelar
