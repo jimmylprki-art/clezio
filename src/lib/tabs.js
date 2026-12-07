@@ -5,7 +5,7 @@ export const TABS = [
   { id: "dashboard", label: "Início", shortLabel: "Início", icon: CalendarDays },
   { id: "assistant", label: "Secretário IA", shortLabel: "Secretário", icon: MessageCircle },
   { id: "accounts", label: "Contas", shortLabel: "Contas", icon: Receipt },
-  { id: "team", label: "Equipe & Fornecedores", shortLabel: "Equipe", icon: Users },
+  { id: "team", label: "Pix", shortLabel: "Pix", icon: Users },
 ];
 
 /** Dentro de Contas: boletos, cartões e categorias. */

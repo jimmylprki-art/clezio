@@ -51,7 +51,7 @@ const FILTERS = [
   { id: "partial", label: "Parciais" },
   { id: "paid", label: "Quitados" },
   { id: "all", label: "Todos" },
-  { id: "team", label: "Equipe" },
+  { id: "team", label: "Pix" },
 ];
 
 const matchesFilter = (bill, filter) => {
@@ -117,7 +117,7 @@ export default function Bills({ openNew = false }) {
       {teamCount > 0 && filter !== "team" ? (
         <label className="flex items-center gap-2 px-1 text-xs font-semibold text-slate-500">
           <input type="checkbox" className="size-4 accent-primary" checked={hideTeam} onChange={(event) => setHideTeam(event.target.checked)} />
-          Ocultar pagamentos da Equipe ({teamCount})
+          Ocultar pagamentos do Pix ({teamCount})
         </label>
       ) : null}
 
