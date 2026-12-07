@@ -62,9 +62,9 @@ export default function Dashboard({ onAsk, onNavigate }) {
 
       {show("quick") ? (
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          <QuickAction icon={Plus} label="Novo boleto" onClick={() => onNavigate("bills", { openNew: true })} />
-          <QuickAction icon={Mic} label="Falar gasto" onClick={() => onNavigate("assistant")} />
           <QuickAction icon={Camera} label="Foto do boleto" onClick={() => onNavigate("assistant", { openCamera: true })} />
+          <QuickAction icon={Mic} label="Falar gasto" onClick={() => onNavigate("assistant")} />
+          <QuickAction icon={Plus} label="Novo boleto" onClick={() => onNavigate("bills", { openNew: true })} />
         </div>
       ) : null}
 
