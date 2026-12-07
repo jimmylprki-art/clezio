@@ -136,7 +136,8 @@ export function createInitialState({ seeded = true } = {}) {
 /** Reidrata o que veio do storage/nuvem, completando campos novos. */
 export function hydrate(raw) {
   if (!raw || typeof raw !== "object") return null;
-  const base = createInitialState();
+  // Campo faltando vira lista vazia: dado de exemplo nunca entra numa conta real.
+  const base = createInitialState({ seeded: false });
   return {
     version: STATE_VERSION,
     // Categorias novas do app (ex.: Equipe) entram em estados já salvos.

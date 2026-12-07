@@ -412,8 +412,12 @@ export function FinanceProvider({ children }) {
     }));
   }, []);
 
+  /** Com conta na nuvem, "reiniciar" zera a conta; dados de exemplo só no modo sem conta. */
   const resetDemo = useCallback(() => {
-    setState(createInitialState());
+    setState((prev) => ({
+      ...createInitialState({ seeded: !hasFirebase }),
+      settings: { ...createInitialState({ seeded: false }).settings, activeMonth: prev.settings.activeMonth },
+    }));
   }, []);
 
   const togglePrivacy = useCallback(() => {
