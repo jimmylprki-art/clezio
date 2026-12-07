@@ -51,7 +51,7 @@ export function normalizeBill(bill) {
       "10 dias antes",
       "7 dias antes",
       "1 dia antes",
-      "No vencimento (08:30)",
+      "No vencimento (09:30, repete a cada 2 h)",
     ],
     notes: bill.notes ?? "",
     // Linha digitável do boleto (só números) para copiar e colar no banco.

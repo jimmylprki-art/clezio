@@ -5,7 +5,14 @@
  */
 import { plannedAlarms } from "./scheduledAlarms.js";
 
-export const CHANNEL_ID = "clezio-alarmes";
+/**
+ * Canal com som de despertador (res/raw/despertador.wav, ~24 s). O Android não
+ * deixa trocar o som de um canal já criado, por isso o canal é novo e o antigo
+ * ("clezio-alarmes", som curto) é apagado.
+ */
+export const CHANNEL_ID = "clezio-despertador";
+export const ALARM_SOUND = "despertador.wav";
+const OLD_CHANNELS = ["clezio-alarmes"];
 
 export const isNativeApp = () =>
   typeof window !== "undefined" && Boolean(window.Capacitor?.isNativePlatform?.());
@@ -24,13 +31,21 @@ async function prepare(api) {
   if (perm.display !== "granted") return false;
   if (window.Capacitor?.getPlatform?.() === "android") {
     // Canal com prioridade máxima: acende a tela e toca o som mesmo com o celular bloqueado.
+    for (const id of OLD_CHANNELS) {
+      try {
+        await api.deleteChannel({ id });
+      } catch {
+        /* não existia */
+      }
+    }
     await api.createChannel({
       id: CHANNEL_ID,
       name: "Alarmes de vencimento",
-      description: "Boletos e pagamentos da equipe",
+      description: "Boletos e Pix: toca como despertador",
       importance: 5,
       visibility: 1,
       vibration: true,
+      sound: ALARM_SOUND,
     });
   }
   prepared = true;
@@ -81,6 +96,7 @@ export async function syncNativeAlarms(state, now = new Date()) {
         body: alarm.body,
         schedule: { at: alarm.at, allowWhileIdle: true },
         channelId: CHANNEL_ID,
+        sound: ALARM_SOUND,
         smallIcon: "ic_stat_clezio",
         extra: alarm.billId ? { billId: alarm.billId } : null,
       })),

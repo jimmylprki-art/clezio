@@ -75,7 +75,7 @@ export default function Preferences({ open, onClose }) {
           title="Alarmes de vencimento"
           description={
             isNativeApp()
-              ? "Às 08:30, mesmo com a tela desligada: 10, 7 e 1 dia antes, no vencimento e todo dia se atrasar."
+              ? "A partir das 09:30, mesmo com a tela desligada: 10, 7 e 1 dia antes; no vencimento e em atraso repete a cada 2 horas até 17:30, com som de despertador."
               : "Bipe e notificação em 10, 7 e 1 dia antes e no vencimento (com o app aberto)."
           }
           checked={settings.alertsEnabled}
@@ -332,7 +332,7 @@ function ExactAlarmHint() {
   if (!isNativeApp() || status === "granted") return null;
   return (
     <div className="flex items-center justify-between gap-3 rounded-2xl bg-amber-50 px-3 py-2.5 ring-1 ring-amber-200">
-      <p className="text-[11px] text-amber-800">Para tocar às 08:30 em ponto, permita "Alarmes e lembretes" para o Clézio.</p>
+      <p className="text-[11px] text-amber-800">Para tocar no horário certo, permita "Alarmes e lembretes" para o Clézio.</p>
       <Button size="sm" variant="secondary" className="shrink-0" onClick={openExactAlarmSettings}>
         Permitir
       </Button>
@@ -376,8 +376,8 @@ function PushAlarms() {
             : availability === "unsupported"
               ? "Este navegador não recebe alarmes por push. Use o Chrome no Android ou o Clézio na Tela de Início do iPhone."
               : on
-                ? "Ligado neste aparelho: o servidor manda o alarme às 08:30, mesmo com o app fechado."
-                : "Receba os alarmes às 08:30 mesmo com o app fechado e a tela desligada."}
+                ? "Ligado neste aparelho: o servidor manda o alarme a partir das 09:30 (repete a cada 2 horas no vencimento e em atraso), mesmo com o app fechado."
+                : "Receba os alarmes a partir das 09:30 mesmo com o app fechado e a tela desligada."}
       </p>
       {availability === "ready" ? (
         <div className="mt-2 flex flex-wrap gap-2">

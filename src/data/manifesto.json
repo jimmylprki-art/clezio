@@ -40,7 +40,7 @@
         "10 dias antes",
         "7 dias antes",
         "1 dia antes",
-        "No vencimento (08:30)"
+        "No vencimento (09:30, repete a cada 2 h)"
       ],
       "rule": "Permanece ativo até que 100% do saldo total do boleto seja quitado (suporta baixa parcial)."
     }
@@ -103,7 +103,7 @@
         "remainingAmount": 7000.0,
         "dueDate": "2026-11-20",
         "status": "partial",
-        "alertSchedule": ["10 dias antes", "7 dias antes", "1 dia antes", "No vencimento (08:30)"],
+        "alertSchedule": ["10 dias antes", "7 dias antes", "1 dia antes", "No vencimento (09:30, repete a cada 2 h)"],
         "notes": "Abatido R$ 3.000,00. Restam R$ 7.000,00 com despertador ativo."
       },
       {
@@ -116,7 +116,7 @@
         "remainingAmount": 285.5,
         "dueDate": "2026-11-18",
         "status": "pending",
-        "alertSchedule": ["7 dias antes", "1 dia antes", "No vencimento (08:30)"],
+        "alertSchedule": ["7 dias antes", "1 dia antes", "No vencimento (09:30, repete a cada 2 h)"],
         "notes": "Capturado via câmera do celular (OCR)."
       },
       {

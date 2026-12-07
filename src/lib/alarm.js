@@ -2,7 +2,7 @@
  * Motor de alarmes.
  *
  * Regra do manifesto: os lembretes disparam 10 dias antes, 7 dias antes,
- * 1 dia antes e no dia do vencimento (08:30) — e continuam ativos até que o
+ * 1 dia antes e no dia do vencimento (09:30) — e continuam ativos até que o
  * saldo total do boleto seja quitado, inclusive com baixa parcial.
  *
  * Como um app web só roda com a aba aberta, o alarme é disparado na primeira
@@ -42,7 +42,7 @@ export function upcomingAlerts(bills, now = new Date()) {
 
 let audioContext = null;
 
-/** Bipe de três notas via Web Audio API — sem arquivo de áudio no bundle. */
+/** Toque de despertador (~8 s: grupos de 4 bipes) via Web Audio API — sem arquivo de áudio no bundle. */
 export function playAlarmTone() {
   try {
     const AudioCtx = window.AudioContext ?? window.webkitAudioContext;
@@ -52,11 +52,10 @@ export function playAlarmTone() {
     if (audioContext.state === "suspended") void audioContext.resume();
 
     const start = audioContext.currentTime + 0.02;
-    const notes = [
-      { frequency: 880, offset: 0 },
-      { frequency: 660, offset: 0.34 },
-      { frequency: 880, offset: 0.68 },
-    ];
+    const notes = [];
+    for (let group = 0; group < 7; group += 1) {
+      for (let beep = 0; beep < 4; beep += 1) notes.push({ frequency: 2000, offset: group * 1.1 + beep * 0.15 });
+    }
 
     for (const { frequency, offset } of notes) {
       const oscillator = audioContext.createOscillator();
@@ -66,12 +65,13 @@ export function playAlarmTone() {
       oscillator.type = "sine";
       oscillator.frequency.value = frequency;
       gain.gain.setValueAtTime(0.0001, at);
-      gain.gain.exponentialRampToValueAtTime(0.16, at + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
+      gain.gain.exponentialRampToValueAtTime(0.2, at + 0.005);
+      gain.gain.setValueAtTime(0.2, at + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
 
       oscillator.connect(gain).connect(audioContext.destination);
       oscillator.start(at);
-      oscillator.stop(at + 0.32);
+      oscillator.stop(at + 0.1);
     }
     return true;
   } catch {
