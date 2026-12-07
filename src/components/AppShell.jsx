@@ -83,14 +83,19 @@ export default function AppShell({ tab, onTabChange, children }) {
               </span>
               <div className="leading-tight">
                 <p className="text-base font-extrabold tracking-tight text-primary-dark">Clézio</p>
-                <p className="text-[11px] font-medium text-slate-500">Secretário de Bolso</p>
+                <p className="text-[11px] font-medium text-slate-500 first-letter:uppercase">
+                  {new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
+                </p>
               </div>
               <SyncBadge />
             </div>
 
             <div className="flex items-center gap-1.5">
               {alerts.length > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-1 text-[11px] font-bold text-amber-700">
+                <span
+                  title={`${alerts.length} conta(s) vencendo ou em atraso`}
+                  className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-1 text-[11px] font-bold text-red-700"
+                >
                   <BellDot /> {alerts.length}
                 </span>
               ) : null}
@@ -127,17 +132,17 @@ export default function AppShell({ tab, onTabChange, children }) {
                 onClick={() => onTabChange(id)}
                 aria-current={active ? "page" : undefined}
                 className={cx(
-                  "flex min-w-0 flex-col items-center gap-1 rounded-2xl px-0.5 py-1.5 text-[11px] font-semibold transition sm:text-xs",
+                  "flex min-w-0 flex-col items-center gap-1 rounded-2xl px-0.5 py-1.5 text-xs font-semibold transition",
                   active ? "text-primary" : "text-slate-400 hover:text-primary/70",
                 )}
               >
                 <span
                   className={cx(
-                    "grid h-10 w-12 place-items-center rounded-2xl transition",
+                    "grid h-11 w-14 place-items-center rounded-2xl transition",
                     active ? "bg-primary text-white shadow-sm" : "bg-transparent",
                   )}
                 >
-                  <Icon className="size-[22px]" aria-hidden />
+                  <Icon className="size-6" aria-hidden />
                 </span>
                 <span className="w-full truncate text-center">{shortLabel}</span>
               </button>
@@ -152,5 +157,5 @@ export default function AppShell({ tab, onTabChange, children }) {
 }
 
 function BellDot() {
-  return <span className="size-1.5 rounded-full bg-amber-500" aria-hidden />;
+  return <span className="size-1.5 rounded-full bg-red-500" aria-hidden />;
 }

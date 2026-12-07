@@ -6,15 +6,24 @@ import Cards from "./components/Cards.jsx";
 import Categories from "./components/Categories.jsx";
 import Dashboard from "./components/Dashboard.jsx";
 import Team from "./components/Team.jsx";
+import { Segmented } from "./components/ui/primitives.jsx";
 import { uid } from "./lib/format.js";
+import { ACCOUNT_SECTIONS, isAccountSection } from "./lib/tabs.js";
 
 export default function App() {
   const [tab, setTab] = useState("dashboard");
+  const [section, setSection] = useState("bills");
   const [options, setOptions] = useState({});
   const [pendingAsk, setPendingAsk] = useState(null);
 
+  /** Aceita também "bills" / "cards" / "categories": abrem dentro de Contas. */
   const navigate = useCallback((nextTab, nextOptions = {}) => {
-    setTab(nextTab);
+    if (isAccountSection(nextTab)) {
+      setSection(nextTab);
+      setTab("accounts");
+    } else {
+      setTab(nextTab);
+    }
     setOptions(nextOptions);
   }, []);
 
@@ -40,10 +49,15 @@ export default function App() {
           autoCamera={Boolean(options.openCamera)}
         />
       ) : null}
-      {tab === "bills" ? <Bills openNew={Boolean(options.openNew)} /> : null}
-      {tab === "cards" ? <Cards /> : null}
+      {tab === "accounts" ? (
+        <div className="space-y-4">
+          <Segmented options={ACCOUNT_SECTIONS} value={section} onChange={setSection} />
+          {section === "bills" ? <Bills openNew={Boolean(options.openNew)} /> : null}
+          {section === "cards" ? <Cards /> : null}
+          {section === "categories" ? <Categories /> : null}
+        </div>
+      ) : null}
       {tab === "team" ? <Team /> : null}
-      {tab === "categories" ? <Categories /> : null}
     </AppShell>
   );
 }

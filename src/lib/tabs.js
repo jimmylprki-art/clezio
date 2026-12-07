@@ -1,16 +1,23 @@
-import { CreditCard, LayoutDashboard, Receipt, Sparkles, Tags, Users } from "lucide-react";
+import { CalendarDays, MessageCircle, Receipt, Users } from "lucide-react";
 
-/** Abas fixas do app — espelham navigationTabs do manifesto. */
+/** Abas da barra de baixo — espelham navigationTabs do manifesto. */
 export const TABS = [
-  { id: "dashboard", label: "Visão Geral", shortLabel: "Início", icon: LayoutDashboard },
-  { id: "assistant", label: "Secretário IA", shortLabel: "Secretário", icon: Sparkles },
-  { id: "bills", label: "Boletos & Baixas", shortLabel: "Boletos", icon: Receipt },
-  { id: "cards", label: "Melhor Cartão", shortLabel: "Cartões", icon: CreditCard },
+  { id: "dashboard", label: "Início", shortLabel: "Início", icon: CalendarDays },
+  { id: "assistant", label: "Secretário IA", shortLabel: "Secretário", icon: MessageCircle },
+  { id: "accounts", label: "Contas", shortLabel: "Contas", icon: Receipt },
   { id: "team", label: "Equipe & Fornecedores", shortLabel: "Equipe", icon: Users },
-  { id: "categories", label: "Categorias", shortLabel: "Categorias", icon: Tags },
 ];
 
+/** Dentro de Contas: boletos, cartões e categorias. */
+export const ACCOUNT_SECTIONS = [
+  { id: "bills", label: "Boletos" },
+  { id: "cards", label: "Cartões" },
+  { id: "categories", label: "Categorias" },
+];
+
+export const isAccountSection = (id) => ACCOUNT_SECTIONS.some((section) => section.id === id);
+
 /** Abas que filtram por mês (mostram o seletor no cabeçalho). */
-export const MONTH_TABS = new Set(["dashboard", "bills", "categories"]);
+export const MONTH_TABS = new Set(["accounts"]);
 
 export const tabById = (id) => TABS.find((tab) => tab.id === id) ?? TABS[0];

@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import {
   Bot,
   Camera,
+  ArrowUp,
   Check,
+  Copy,
   ExternalLink,
   Loader2,
   Mic,
-  Send,
   Sparkles,
   Trash2,
   User,
@@ -21,6 +22,9 @@ import { parseMarkdown } from "../lib/miniMarkdown.js";
 import { localAnswer, parseEntry } from "../lib/localAdvisor.js";
 import { useFinance } from "../state/financeContext.js";
 import { Badge, Button, Card, Field, IconButton, Input, Money, Select, Textarea } from "./ui/primitives.jsx";
+import { agendaItems } from "../lib/agenda.js";
+import { cleanBarcode } from "../lib/due.js";
+import { PaymentModal } from "./Bills.jsx";
 
 const GREETING = isAiEnabled
   ? "Oi, sou o Clézio. Fale ou digite um gasto, mande a foto de um boleto que eu leio os campos, ou pergunte sobre o seu mês."
@@ -243,6 +247,8 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
           <MessageBubble key={message.id} message={message} />
         ))}
 
+        {messages.length <= 1 ? <TodayCards /> : null}
+
         {messages.length <= 1 ? (
           <div className="grid gap-2 sm:grid-cols-2">
             {manifesto.aiAdvisorPrompts.map((prompt) => (
@@ -282,7 +288,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         />
       ) : null}
 
-      <div className="sticky bottom-24 z-10 rounded-3xl bg-white p-2 shadow-[0_10px_40px_-24px_rgba(15,23,42,0.6)] ring-1 ring-primary/10">
+      <div className="sticky bottom-28 z-10 rounded-[1.75rem] bg-white p-1.5 shadow-[0_10px_40px_-24px_rgba(15,23,42,0.6)] ring-1 ring-primary/10">
         {speech.error ? <p className="px-2 pb-1 text-[11px] text-red-600">{speech.error}</p> : null}
         <div className="flex items-end gap-1">
           <IconButton
@@ -307,7 +313,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
           <Textarea
             rows={1}
             value={input}
-            placeholder="Gastei 42,90 no mercado…"
+            placeholder="Fale, fotografe ou digite…"
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
@@ -318,11 +324,85 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
             className="max-h-28 min-h-11! flex-1 resize-none border-0 py-2.5 focus:ring-0"
           />
 
-          <Button onClick={() => send(input)} disabled={!input.trim() || busy} className="size-11 rounded-2xl p-0">
-            <Send className="size-4" />
+          <Button onClick={() => send(input)} disabled={!input.trim() || busy} className="size-11 rounded-full p-0" aria-label="Enviar">
+            <ArrowUp className="size-5" />
           </Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Abertura da conversa: o que está atrasado, vence hoje ou nos próximos dias,
+ * com o código de barras / chave Pix para copiar e a baixa com comprovante.
+ */
+function TodayCards() {
+  const { bills, people } = useFinance();
+  const [paying, setPaying] = useState(null);
+  const [copied, setCopied] = useState(null);
+  const items = agendaItems(bills).filter((item) => item.tone).slice(0, 4);
+  if (!items.length) return null;
+
+  const copy = async (key, text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(key);
+      setTimeout(() => setCopied(null), 2000);
+    } catch {
+      /* sem área de transferência */
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex justify-start">
+        <div className="max-w-[88%] rounded-3xl rounded-tl-lg bg-white px-4 py-3 text-sm text-slate-700 ring-1 ring-primary/5">
+          {items.length === 1 ? "Tem 1 conta pedindo atenção:" : `Tem ${items.length} contas pedindo atenção:`}
+        </div>
+      </div>
+      {items.map(({ bill, tone, remaining, days }) => {
+        const person = bill.payeeId ? people.find((p) => p.id === bill.payeeId) : null;
+        const isPix = Boolean(person) && (!bill.paymentMethod || bill.paymentMethod === "pix");
+        const code = cleanBarcode(bill.barcode);
+        const overdue = tone === "overdue";
+        return (
+          <div
+            key={bill.id}
+            className={`max-w-[92%] rounded-3xl p-3.5 ${overdue ? "bg-red-50 ring-2 ring-red-300" : "bg-white ring-1 ring-red-200"}`}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className={`truncate text-sm font-bold ${overdue ? "text-red-800" : "text-primary-dark"}`}>
+                  {isPix ? `Pix ${bill.creditor}` : bill.creditor}
+                </p>
+                <p className={`text-xs font-semibold ${overdue ? "text-red-700" : "text-red-600"}`}>
+                  {overdue ? `atrasada há ${Math.abs(days)} dia(s)` : days === 0 ? "vence hoje" : `vence em ${days} dia(s)`}
+                </p>
+              </div>
+              <Money value={remaining} className={`shrink-0 text-sm font-extrabold ${overdue ? "text-red-800" : "text-primary-dark"}`} />
+            </div>
+            {isPix && person?.pixKey ? <p className="mt-1 truncate text-xs text-slate-500">chave {person.pixKey}</p> : null}
+            {!isPix && code ? <p className="mt-1 truncate font-mono text-[11px] text-slate-500">{code}</p> : null}
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {isPix && person?.pixKey ? (
+                <Button size="sm" variant="secondary" onClick={() => copy(bill.id, person.pixKey)}>
+                  {copied === bill.id ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {copied === bill.id ? "Copiada" : "Copiar chave"}
+                </Button>
+              ) : null}
+              {!isPix && code ? (
+                <Button size="sm" variant="secondary" onClick={() => copy(bill.id, code)}>
+                  {copied === bill.id ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {copied === bill.id ? "Copiado" : "Copiar código"}
+                </Button>
+              ) : null}
+              <Button size="sm" variant={overdue ? "danger" : "primary"} onClick={() => setPaying(bill)}>
+                <Check className="size-3.5" /> {isPix ? "Já paguei" : "Dar baixa"}
+              </Button>
+            </div>
+          </div>
+        );
+      })}
+      <PaymentModal key={paying?.id ?? "none"} bill={paying} title={paying ? `Baixa: ${paying.creditor}` : undefined} onClose={() => setPaying(null)} />
     </div>
   );
 }
