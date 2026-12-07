@@ -1,0 +1,70 @@
+/**
+ * Boleto em duplicidade: mesmo código de barras (linha digitável ou código
+ * de 44 números, em qualquer formato) ou mesmo credor + valor + vencimento.
+ */
+import { cleanBarcode } from "./due.js";
+import { brl, round2, toNumber } from "./format.js";
+
+/** Linha digitável (47 ou 48) ou código de barras (44) → a mesma chave de 44 números. */
+export function barcodeKey(value) {
+  const d = cleanBarcode(value);
+  if (d.length === 44) return d;
+  if (d.length === 47) {
+    // Boleto bancário: banco+moeda, DV geral, fator+valor, campo livre (sem os DVs dos campos).
+    return d.slice(0, 4) + d[32] + d.slice(33, 47) + d.slice(4, 9) + d.slice(10, 20) + d.slice(21, 31);
+  }
+  if (d.length === 48) {
+    // Convênio/arrecadação: 4 blocos de 11 números + 1 DV cada.
+    return d.slice(0, 11) + d.slice(12, 23) + d.slice(24, 35) + d.slice(36, 47);
+  }
+  return d.length >= 20 ? d : "";
+}
+
+const normName = (value) =>
+  String(value ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+const billCodeKey = (bill) => barcodeKey(bill?.barcode || bill?.externalMeta?.boletoCode || "");
+
+/**
+ * Procura um boleto já cadastrado igual ao rascunho.
+ * draft: { creditor, totalAmount, dueDate, barcode }
+ * Devolve { bill, reason: "barcode" | "same" } ou null.
+ */
+export function findDuplicateBill(bills, draft) {
+  const code = barcodeKey(draft?.barcode || "");
+  const creditor = normName(draft?.creditor);
+  const amount = round2(toNumber(draft?.totalAmount));
+  const due = String(draft?.dueDate ?? "").slice(0, 10);
+
+  for (const bill of bills ?? []) {
+    if (code && billCodeKey(bill) === code) return { bill, reason: "barcode" };
+  }
+  if (!creditor || !due || !(amount > 0)) return null;
+  for (const bill of bills ?? []) {
+    if (
+      normName(bill.creditor) === creditor &&
+      String(bill.dueDate ?? "").slice(0, 10) === due &&
+      Math.abs(round2(toNumber(bill.totalAmount)) - amount) < 0.005
+    ) {
+      return { bill, reason: "same" };
+    }
+  }
+  return null;
+}
+
+/** Texto para mostrar quando o cadastro é barrado. */
+export function duplicateMessage(dup) {
+  if (!dup) return "";
+  const { bill, reason } = dup;
+  const [y, m, d] = String(bill.dueDate ?? "").split("-");
+  const when = d ? `${d}/${m}/${y}` : "sem data";
+  const what = `${bill.creditor}, ${brl(bill.totalAmount)}, vence ${when}`;
+  return reason === "barcode"
+    ? `Este boleto já está cadastrado (mesmo código de barras): ${what}.`
+    : `Já existe um boleto igual: ${what}.`;
+}

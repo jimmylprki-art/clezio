@@ -178,7 +178,7 @@ function parseLenientJSON(text) {
   }
 }
 
-async function tryVisionProvider(provider, base64, mimeType) {
+async function tryVisionProvider(provider, base64, mimeType, prompt = EXTRACTION_PROMPT) {
   const key = import.meta.env[provider.apiKeyEnv]
   const res = await fetch(`${provider.baseURL}chat/completions`, {
     method: 'POST',
@@ -188,7 +188,7 @@ async function tryVisionProvider(provider, base64, mimeType) {
       messages: [{
         role: 'user',
         content: [
-          { type: 'text', text: EXTRACTION_PROMPT },
+          { type: 'text', text: prompt },
           { type: 'image_url', image_url: { url: `data:${mimeType};base64,${base64}` } }
         ]
       }],
@@ -215,11 +215,11 @@ async function proxyHeaders() {
 }
 
 // OCR via proxy serverless (action "extract"); o servidor devolve o JSON já parseado.
-async function tryProxyVision(base64, mimeType) {
+async function tryProxyVision(base64, mimeType, mode) {
   const res = await fetch(proxyUrl, {
     method: 'POST',
     headers: await proxyHeaders(),
-    body: JSON.stringify({ action: 'extract', base64, mimeType }),
+    body: JSON.stringify({ action: 'extract', base64, mimeType, ...(mode ? { mode } : {}) }),
     signal: AbortSignal.timeout(35_000),
   })
   if (!res.ok) throw { status: res.status }
@@ -260,6 +260,40 @@ export async function extractFromImage(file) {
     }
   }
   throw new Error('OCR indisponível agora (cota esgotada ou sem conexão). Digite o valor e vencimento manualmente.')
+}
+
+const RECEIPT_PROMPT = `Este é um comprovante de pagamento brasileiro (Pix, boleto pago, transferência).
+Extraia o valor EFETIVAMENTE PAGO (com juros e multa, se houver), não o valor original do documento.
+Responda APENAS com JSON: {"amount", "paidAt":"AAAA-MM-DD", "payee", "notes"}.
+Se não for um comprovante ou o valor estiver ilegível, deixe "amount" de fora e explique em "notes". Nunca invente valor.`
+
+/**
+ * Lê o valor pago num comprovante (foto já comprimida, data URL).
+ * Devolve { amount, paidAt, payee, notes } ou lança se a IA não respondeu.
+ */
+export async function readReceipt(dataUrl) {
+  if (!isAiEnabled) throw new Error('Leitura do comprovante indisponível.')
+  const text = String(dataUrl || '')
+  const base64 = text.slice(text.indexOf(',') + 1)
+  const mimeType = /^data:(image\/[a-z0-9.+-]+);/i.exec(text)?.[1] || 'image/jpeg'
+
+  if (usesProxy) {
+    try {
+      return await tryProxyVision(base64, mimeType, 'receipt')
+    } catch {
+      // tenta chaves diretas, se houver
+    }
+  }
+  for (const provider of PROVIDERS) {
+    if (!provider.vision || !import.meta.env[provider.apiKeyEnv] || !isProviderAvailable(provider.id)) continue
+    try {
+      return await tryVisionProvider(provider, base64, mimeType, RECEIPT_PROMPT)
+    } catch (err) {
+      const known = err?.status && RETRYABLE_STATUS.includes(err.status)
+      markProviderExhausted(provider.id, known ? err.isDaily : false)
+    }
+  }
+  throw new Error('Não consegui ler o comprovante agora.')
 }
 
 // SYSTEM INSTRUCTION para o Secretário

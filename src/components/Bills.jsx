@@ -29,6 +29,9 @@ import { brl, dayLabel, dueLabel, daysUntil, monthLabel, parseMoney, round2, tod
 import { isTeamBill } from "../lib/team.js";
 import { DUE_CARD, DUE_TEXT, barcodeLooksValid, cleanBarcode, dueTone, formatBarcode } from "../lib/due.js";
 import { compressImage, getReceipt, uploadReceipt } from "../lib/receipts.js";
+import { duplicateMessage, findDuplicateBill } from "../lib/duplicates.js";
+import { checkReceipt, readAmount } from "../lib/receiptCheck.js";
+import { readReceipt } from "../lib/ai.js";
 import { useFinance } from "../state/financeContext.js";
 import {
   Badge,
@@ -366,26 +369,44 @@ export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
   const { actions } = useFinance();
   const [value, setValue] = useState(() => (bill ? String(billRemaining(bill)).replace(".", ",") : ""));
   const [photo, setPhoto] = useState(null);
+  // Leitura do valor no comprovante: null (sem foto), { reading: true } ou { amount, failed }.
+  const [receipt, setReceipt] = useState(null);
+  const [manualOk, setManualOk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const fileRef = useRef(null);
+  const readToken = useRef(0);
 
   if (!bill) return null;
 
   const remaining = billRemaining(bill);
   const parsed = round2(parseMoney(value) ?? 0);
   const willSettle = parsed >= remaining - 0.005;
-  const ready = parsed > 0 && Boolean(photo) && !busy;
+  const verdict = receipt && !receipt.reading ? checkReceipt({ read: receipt.amount, typed: parsed, remaining }) : null;
+  const valueOk = verdict && (verdict.status === "match" || verdict.status === "interest" || (verdict.status === "unknown" && manualOk));
+  const ready = parsed > 0 && Boolean(photo) && Boolean(valueOk) && !busy;
 
   const pick = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
     setError("");
+    setManualOk(false);
+    let data;
     try {
-      setPhoto(await compressImage(file));
+      data = await compressImage(file);
     } catch (err) {
       setError(err?.message || "Não consegui abrir a imagem.");
+      return;
+    }
+    setPhoto(data);
+    const token = ++readToken.current;
+    setReceipt({ reading: true });
+    try {
+      const result = await readReceipt(data);
+      if (token === readToken.current) setReceipt({ amount: readAmount(result?.amount), failed: false });
+    } catch {
+      if (token === readToken.current) setReceipt({ amount: null, failed: true });
     }
   };
 
@@ -396,11 +417,15 @@ export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
       setError("Anexe o comprovante de pagamento para dar baixa.");
       return;
     }
+    if (!valueOk) {
+      setError("Confira o valor: a baixa precisa bater com o comprovante.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
       const receiptId = await uploadReceipt(photo);
-      actions.payBill(bill.id, parsed, { receiptId });
+      actions.payBill(bill.id, parsed, { receiptId, receiptAmount: verdict?.amount ?? null });
       onClose();
     } catch (err) {
       setError(err?.message || "Não consegui enviar o comprovante.");
@@ -478,6 +503,17 @@ export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
             </Button>
           )}
         </div>
+        {photo ? (
+          <ReceiptVerdict
+            receipt={receipt}
+            verdict={verdict}
+            typed={parsed}
+            manualOk={manualOk}
+            onManualOk={setManualOk}
+            onUseAmount={(amount) => setValue(String(amount).replace(".", ","))}
+            onSwap={() => fileRef.current?.click()}
+          />
+        ) : null}
         {error ? <p className="text-xs font-semibold text-red-600">{error}</p> : null}
 
         <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
@@ -486,8 +522,64 @@ export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
   );
 }
 
+/** Resultado da conferência do valor do comprovante. */
+function ReceiptVerdict({ receipt, verdict, typed, manualOk, onManualOk, onUseAmount, onSwap }) {
+  if (!receipt || receipt.reading) {
+    return (
+      <p className="flex items-center gap-2 rounded-2xl bg-slate-50 p-3 text-xs font-semibold text-slate-600">
+        <Loader2 className="size-4 animate-spin" /> Conferindo o valor no comprovante…
+      </p>
+    );
+  }
+  if (verdict?.status === "match") {
+    return (
+      <p className="flex items-center gap-2 rounded-2xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+        <CheckCircle2 className="size-4" /> Comprovante confere: {brl(verdict.amount)}.
+      </p>
+    );
+  }
+  if (verdict?.status === "interest") {
+    return (
+      <p className="rounded-2xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
+        Comprovante de {brl(verdict.amount)}: inclui {brl(verdict.extra)} de juros ou multa. A baixa quita o boleto.
+      </p>
+    );
+  }
+  if (verdict?.status === "mismatch") {
+    return (
+      <div role="alert" className="rounded-2xl bg-red-50 p-3 text-xs text-red-700 ring-1 ring-red-200">
+        <p className="font-semibold">
+          O comprovante mostra {brl(verdict.amount)}, mas a baixa é de {brl(typed)}. Não dá para baixar assim.
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" onClick={() => onUseAmount(verdict.amount)}>
+            Baixar {brl(verdict.amount)} do comprovante
+          </Button>
+          <Button size="sm" variant="ghost" onClick={onSwap}>
+            Trocar comprovante
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-2xl bg-amber-50 p-3 text-xs text-amber-800 ring-1 ring-amber-200">
+      <p className="font-semibold">
+        {receipt.failed
+          ? "Não consegui conferir o comprovante agora (sem conexão com a IA)."
+          : "Não consegui ler o valor neste comprovante."}
+      </p>
+      <label className="mt-2 flex items-center gap-2 font-semibold">
+        <input type="checkbox" className="size-4" checked={manualOk} onChange={(event) => onManualOk(event.target.checked)} />
+        Conferi: o comprovante é de {brl(typed)}
+      </label>
+    </div>
+  );
+}
+
 function NewBillModal({ open, onClose }) {
-  const { actions } = useFinance();
+  const { actions, bills } = useFinance();
+  const [dupError, setDupError] = useState("");
   const categories = manifesto.initialData.categories;
   const [form, setForm] = useState({
     creditor: "",
@@ -499,14 +591,17 @@ function NewBillModal({ open, onClose }) {
     barcode: "",
   });
 
-  const update = (patch) => setForm((current) => ({ ...current, ...patch }));
+  const update = (patch) => {
+    setDupError("");
+    setForm((current) => ({ ...current, ...patch }));
+  };
 
   const submit = (event) => {
     event.preventDefault();
     const amount = round2(parseMoney(form.amount) ?? 0);
     if (!form.creditor.trim() || amount <= 0) return;
 
-    actions.addBill({
+    const input = {
       creditor: form.creditor.trim(),
       category: form.category,
       subcategory: form.subcategory,
@@ -514,7 +609,13 @@ function NewBillModal({ open, onClose }) {
       dueDate: form.dueDate,
       notes: form.notes.trim(),
       barcode: cleanBarcode(form.barcode),
-    });
+    };
+    const dup = findDuplicateBill(bills, input);
+    if (dup) {
+      setDupError(duplicateMessage(dup));
+      return;
+    }
+    actions.addBill(input);
     setForm({
       creditor: "",
       category: "Moradia",
@@ -602,6 +703,11 @@ function NewBillModal({ open, onClose }) {
         <Field label="Observações" className="sm:col-span-2">
           <Textarea value={form.notes} onChange={(event) => update({ notes: event.target.value })} placeholder="Opcional" />
         </Field>
+        {dupError ? (
+          <p role="alert" className="rounded-2xl bg-red-50 p-3 text-xs font-semibold text-red-700 ring-1 ring-red-200 sm:col-span-2">
+            {dupError} Não cadastrei de novo.
+          </p>
+        ) : null}
       </form>
     </Modal>
   );

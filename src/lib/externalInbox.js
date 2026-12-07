@@ -5,6 +5,7 @@
  * provider. Um lançamento vira um pagamento em aberto (mesmo modelo de
  * boleto), marcado com `externalId` para nunca entrar duas vezes.
  */
+import { findDuplicateBill } from "./duplicates.js";
 import { billPaid, billTotal, isBillSettled, paymentHistory } from "./finance.js";
 import { round2, uid } from "./format.js";
 import { categoryFor, normalizePerson } from "./team.js";
@@ -101,6 +102,12 @@ export function mergeImported(state, entries) {
     importedIds.push(entry.id);
     if (known.has(entry.id)) continue;
     const { bill, newPerson } = entryToBill(entry, people);
+    // Boleto que já existe (mesmo código de barras) não entra de novo.
+    const code = bill.externalMeta?.boletoCode;
+    if (code && findDuplicateBill([...bills, ...state.bills], { barcode: code })) {
+      known.add(entry.id);
+      continue;
+    }
     if (newPerson) people = [...people, newPerson];
     bills.push(bill);
     known.add(entry.id);

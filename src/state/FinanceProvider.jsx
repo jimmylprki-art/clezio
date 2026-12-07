@@ -6,6 +6,7 @@
  * escreve direto no storage — para que persistência, sincronização e alarmes
  * tenham um só ponto de entrada.
  */
+import { findDuplicateBill } from "../lib/duplicates.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { alertsFor, playAlarmTone, showNotification, upcomingAlerts } from "../lib/alarm.js";
 import { cancelNativeAlarms, isNativeApp, syncNativeAlarms } from "../lib/nativeAlarms.js";
@@ -290,11 +291,15 @@ export function FinanceProvider({ children }) {
     });
   }, []);
 
+  /** Boleto em duplicidade (mesmo código ou credor + valor + vencimento) não entra. */
   const addBill = useCallback((input) => {
-    setState((prev) => ({
-      ...prev,
-      bills: [normalizeBill({ ...input, id: uid("bill"), paidAmount: 0, alertsSent: {} }), ...prev.bills],
-    }));
+    setState((prev) => {
+      if (findDuplicateBill(prev.bills, input)) return prev;
+      return {
+        ...prev,
+        bills: [normalizeBill({ ...input, id: uid("bill"), paidAmount: 0, alertsSent: {} }), ...prev.bills],
+      };
+    });
   }, []);
 
   /**

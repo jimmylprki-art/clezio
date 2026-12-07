@@ -71,6 +71,11 @@ Se houver linha digitável ou código de barras de boleto, copie TODOS os númer
 Responda APENAS com JSON: {"kind":"bill"|"expense","creditor","description","amount","dueDate":"AAAA-MM-DD","barcode","category","subcategory","confidence","notes"}.
 Se algum campo estiver ilegível, deixe de fora e explique em "notes". Nunca invente valor.`;
 
+const receiptPrompt = () => `Este é um comprovante de pagamento brasileiro (Pix, boleto pago, transferência). Hoje é ${today()}.
+Extraia o valor EFETIVAMENTE PAGO (com juros e multa, se houver), não o valor original do documento.
+Responda APENAS com JSON: {"amount", "paidAt":"AAAA-MM-DD", "payee", "notes"}.
+Se não for um comprovante ou o valor estiver ilegível, deixe "amount" de fora e explique em "notes". Nunca invente valor.`;
+
 export function providerOrder(env) {
   const ids = String(env.AI_PROVIDERS || "groq,gemini,openrouter")
     .split(",")
@@ -232,7 +237,7 @@ async function extract(payload, env, origin) {
         {
           role: "user",
           content: [
-            { type: "text", text: extractionPrompt() },
+            { type: "text", text: payload.mode === "receipt" ? receiptPrompt() : extractionPrompt() },
             { type: "image_url", image_url: { url: `data:${mimeType};base64,${base64}` } },
           ],
         },
