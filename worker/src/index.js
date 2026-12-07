@@ -138,6 +138,10 @@ function parseLenientJSON(text) {
   }
 }
 
+/** Espera no máximo isto pelo limite por minuto antes de desistir (o app espera até 35 s). */
+const MAX_RETRY_WAIT_S = 20;
+const sleep = (ms, env) => (env?.__TEST_NO_SLEEP__ ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, ms)));
+
 async function callProvider(provider, env, body) {
   const res = await fetch(provider.url, {
     method: "POST",
@@ -154,7 +158,11 @@ async function callProvider(provider, env, body) {
     } catch {
       /* corpo sem JSON */
     }
-    throw new Error(`http_${res.status}${code ? `:${code}` : ""}`);
+    const error = new Error(`http_${res.status}${code ? `:${code}` : ""}`);
+    // Limite por minuto: o provedor diz em quantos segundos libera.
+    const wait = Number(res.headers.get("retry-after"));
+    if (res.status === 429 && Number.isFinite(wait)) error.retryAfter = wait;
+    throw error;
   }
   const data = await res.json();
   const text = data?.choices?.[0]?.message?.content;
@@ -180,7 +188,18 @@ async function firstAnswer(env, buildBody, parse = (text) => text) {
       continue;
     }
     try {
-      return { provider: provider.id, value: parse(await callProvider(provider, env, body)), attempts };
+      let text;
+      try {
+        text = await callProvider(provider, env, body);
+      } catch (error) {
+        // Muitas fotos seguidas: se libera em poucos segundos, espera e tenta mais uma vez.
+        const wait = error?.retryAfter;
+        if (!(wait >= 0 && wait <= MAX_RETRY_WAIT_S)) throw error;
+        attempts.push({ provider: provider.id, result: `${error.message}:retry_${wait}s` });
+        await sleep((wait + 0.5) * 1000, env);
+        text = await callProvider(provider, env, body);
+      }
+      return { provider: provider.id, value: parse(text), attempts };
     } catch (error) {
       // cota, erro do provedor, timeout ou JSON ilegível: tenta o próximo
       const result = String(error?.name === "TimeoutError" ? "timeout" : error?.message || "error").slice(0, 60);
@@ -247,7 +266,10 @@ async function extract(payload, env, origin) {
     }),
     parseLenientJSON,
   );
-  if (!answer.provider) return json({ error: "all_providers_failed", attempts: answer.attempts }, 502, origin);
+  if (!answer.provider) {
+    const rateLimited = answer.attempts.some((a) => /http_429/.test(a.result));
+    return json({ error: rateLimited ? "rate_limited" : "all_providers_failed", attempts: answer.attempts }, 502, origin);
+  }
   return json(answer.value, 200, origin);
 }
 
