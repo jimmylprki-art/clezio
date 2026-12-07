@@ -46,12 +46,10 @@
     }
   },
   "navigationTabs": [
-    { "id": "dashboard", "label": "Visão Geral" },
+    { "id": "dashboard", "label": "Início" },
     { "id": "assistant", "label": "Secretário IA (Voz & Foto)" },
-    { "id": "bills", "label": "Boletos & Baixas" },
-    { "id": "cards", "label": "Melhor Cartão" },
-    { "id": "team", "label": "Equipe & Fornecedores" },
-    { "id": "categories", "label": "Categorias" }
+    { "id": "accounts", "label": "Contas (Boletos, Cartões, Categorias)" },
+    { "id": "team", "label": "Equipe & Fornecedores" }
   ],
   "initialData": {
     "categories": {

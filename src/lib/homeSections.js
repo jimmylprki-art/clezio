@@ -1,12 +1,13 @@
 /** Partes da tela inicial que o usuário pode mostrar ou esconder. O resumo do topo fica sempre. */
 export const HOME_SECTIONS = [
-  { id: "alerts", label: "Alarme de vencimentos" },
+  { id: "brief", label: "Recado do Secretário" },
+  { id: "ring", label: "Anel do mês (pago, vencido, a pagar)" },
+  { id: "agenda", label: "Agenda de vencimentos" },
   { id: "quick", label: "Atalhos (novo boleto, falar gasto, foto)" },
   { id: "thermometer", label: "Termômetro 50/30/20" },
   { id: "canBuy", label: "Posso comprar?" },
   { id: "cards", label: "Cartões" },
   { id: "import", label: "Importar extrato / fatura" },
-  { id: "upcoming", label: "Próximos vencimentos" },
   { id: "recent", label: "Últimos lançamentos" },
   { id: "ask", label: "Pergunte ao Secretário" },
 ];

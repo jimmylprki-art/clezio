@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import {
   ArrowRight,
   Camera,
+  CalendarDays,
   CreditCard,
   Mic,
   PiggyBank,
@@ -13,12 +14,12 @@ import {
 } from "lucide-react";
 import { canIBuy, cardAvailable, cardUtilization, manifesto } from "../lib/finance.js";
 import { classify } from "../lib/localAdvisor.js";
-import { DUE_TEXT, dueTone } from "../lib/due.js";
+import { DUE_TEXT } from "../lib/due.js";
 import { HOME_SECTIONS, toggleHomeSection } from "../lib/homeSections.js";
 import { dedupeStatement, parseStatement } from "../lib/importStatement.js";
 import { brl, dueLabel, momentLabel, monthLabel, parseMoney, pct } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
-import AlertStrip from "./AlertStrip.jsx";
+import { agendaItems, dailyBrief, monthRing, weekStrip } from "../lib/agenda.js";
 import {
   Badge,
   Button,
@@ -29,13 +30,11 @@ import {
   Modal,
   Money,
   ProgressBar,
-  Hero,
   SectionHeading,
 } from "./ui/primitives.jsx";
 
 export default function Dashboard({ onAsk, onNavigate }) {
-  const { snapshot, buckets, cards, totals, settings, expenses, actions } = useFinance();
-  const openBills = snapshot.openBills.slice(0, 3);
+  const { snapshot, buckets, cards, totals, settings, expenses, actions, bills } = useFinance();
   const recent = snapshot.expenses.slice(0, 3);
   const [buyDraft, setBuyDraft] = useState("");
   const buyAmount = parseMoney(buyDraft) ?? 0;
@@ -57,22 +56,9 @@ export default function Dashboard({ onAsk, onNavigate }) {
 
   return (
     <div className="space-y-4">
-      <Hero
-        eyebrow={`Falta pagar em ${monthLabel(snapshot.monthKey)}`}
-        value={snapshot.billsRemaining}
-        caption={
-          (snapshot.openCount === 0
-            ? "Nenhum boleto em aberto neste mês."
-            : `${snapshot.openCount} boleto(s) em aberto${snapshot.overdueCount ? ` · ${snapshot.overdueCount} em atraso` : ""}`) +
-          (snapshot.carriedOver.length ? ` · inclui ${brl(snapshot.carriedOverRemaining)} de meses anteriores` : "")
-        }
-        stats={[
-          { label: "Já pago", value: snapshot.paidInMonth },
-          { label: "Compras no mês", value: snapshot.expensesTotal },
-        ]}
-      />
-
-      {show("alerts") ? <AlertStrip onOpenBills={() => onNavigate("bills")} /> : null}
+      {show("brief") ? <BriefBubble bills={bills} onOpenChat={() => onNavigate("assistant")} /> : null}
+      {show("ring") ? <RingCard snapshot={snapshot} bills={bills} /> : null}
+      {show("agenda") ? <Agenda bills={bills} onNavigate={onNavigate} /> : null}
 
       {show("quick") ? (
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -238,56 +224,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
       </Card>
       ) : null}
 
-      <div className={pairClass("upcoming", "recent")}>
-      {show("upcoming") ? (
-      <section>
-        <SectionHeading
-          icon={Receipt}
-          title="Próximos vencimentos"
-          action={
-            <Button size="sm" variant="ghost" onClick={() => onNavigate("bills")}>
-              Todos <ArrowRight className="size-3.5" />
-            </Button>
-          }
-        />
-        {openBills.length === 0 ? (
-          <EmptyState icon={Receipt} title="Nada vencendo neste mês" description="Todos os boletos do mês estão quitados." />
-        ) : (
-          <div className="divide-y divide-slate-100 overflow-hidden rounded-3xl bg-white ring-1 ring-primary/5">
-            {openBills.map((bill) => {
-              const remaining = bill.totalAmount - bill.paidAmount;
-              const tone = dueTone(bill);
-              return (
-                <button
-                  key={bill.id}
-                  type="button"
-                  onClick={() => onNavigate("bills")}
-                  className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition ${
-                    tone === "overdue" || tone === "today" ? "bg-red-50 hover:bg-red-100" : tone === "soon" ? "bg-rose-50 hover:bg-rose-100" : "hover:bg-primary/5"
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-primary-dark">{bill.creditor}</p>
-                    <p className="text-[11px] text-slate-500">
-                      {bill.category} · {dueLabel(bill.dueDate)}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <Money value={remaining} className="block text-sm font-bold text-primary-dark" />
-                    {bill.paidAmount > 0 ? (
-                      <span className="text-[10px] font-semibold text-amber-600">parcial</span>
-                    ) : (
-                      <span className={`text-[11px] font-semibold ${tone ? DUE_TEXT[tone] : "text-slate-400"}`}>{dueLabel(bill.dueDate)}</span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
-      ) : null}
-
+      <div className="grid gap-4">
       {show("recent") ? (
       <section>
         <SectionHeading icon={Wallet} title="Últimos lançamentos" />
@@ -473,5 +410,172 @@ function Thermometer({ buckets, income, onIncome }) {
         </p>
       ) : null}
     </Card>
+  );
+}
+
+/* ------------------------------------------------- recado + anel + agenda */
+
+const WEEKDAY_SHORT = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+/** Recado do Secretário: uma frase com o que importa hoje. */
+function BriefBubble({ bills, onOpenChat }) {
+  const brief = dailyBrief(bills);
+  return (
+    <button type="button" onClick={onOpenChat} className="flex w-full items-start gap-2.5 text-left">
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-dark text-white">
+        <Sparkles className="size-4" aria-hidden />
+      </span>
+      <span className="flex-1 rounded-2xl rounded-tl-md bg-white px-4 py-3 text-sm leading-relaxed text-slate-700 ring-1 ring-primary/5">
+        {brief.greeting}.{" "}
+        {brief.parts.map((part, index) => (
+          <span key={part.text}>
+            {index > 0 ? " e " : ""}
+            <span className={part.danger ? "font-semibold text-red-700" : undefined}>
+              {index === 0 ? part.text.charAt(0).toUpperCase() + part.text.slice(1) : part.text}
+            </span>
+          </span>
+        ))}
+        .{" "}
+        <span className="font-semibold whitespace-nowrap text-primary">Ver na conversa →</span>
+      </span>
+    </button>
+  );
+}
+
+/** Anel do mês: pago (verde), vencido (vermelho), a pagar (cinza). */
+function RingCard({ snapshot, bills }) {
+  const ring = monthRing(snapshot, bills);
+  const R = 46;
+  const C = 2 * Math.PI * R;
+  const paidLen = ring.paidShare * C;
+  const overdueLen = ring.overdueShare * C;
+  return (
+    <section className="flex items-center gap-4 rounded-3xl bg-white p-4 ring-1 ring-primary/5 sm:p-5">
+      <svg viewBox="0 0 120 120" className="size-28 shrink-0 sm:size-32" role="img" aria-label={`${ring.percentPaid}% do mês pago`}>
+        <circle cx="60" cy="60" r={R} fill="none" stroke="#e8edf5" strokeWidth="13" />
+        {paidLen > 0 ? (
+          <circle cx="60" cy="60" r={R} fill="none" stroke="#059669" strokeWidth="13" strokeDasharray={`${paidLen} ${C}`} transform="rotate(-90 60 60)" />
+        ) : null}
+        {overdueLen > 0 ? (
+          <circle
+            cx="60"
+            cy="60"
+            r={R}
+            fill="none"
+            stroke="#dc2626"
+            strokeWidth="13"
+            strokeDasharray={`${overdueLen} ${C}`}
+            strokeDashoffset={-paidLen}
+            transform="rotate(-90 60 60)"
+          />
+        ) : null}
+        <text x="60" y="58" textAnchor="middle" className="fill-primary-dark" style={{ fontSize: 22, fontWeight: 800 }}>
+          {ring.percentPaid}%
+        </text>
+        <text x="60" y="76" textAnchor="middle" className="fill-slate-500" style={{ fontSize: 11 }}>
+          pago
+        </text>
+      </svg>
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="text-xs text-slate-500 first-letter:uppercase">Falta pagar em {monthLabel(snapshot.monthKey)}</p>
+        <Money value={ring.owed} className="block text-2xl font-extrabold tracking-tight text-primary-dark sm:text-3xl" />
+        <p className="flex items-center gap-1.5 text-xs text-emerald-700">
+          <span className="size-2 rounded-full bg-emerald-600" aria-hidden /> <Money value={ring.paid} /> pago
+        </p>
+        <p className={`flex items-center gap-1.5 text-xs ${ring.overdue > 0 ? "font-semibold text-red-700" : "text-slate-400"}`}>
+          <span className="size-2 rounded-full bg-red-600" aria-hidden /> <Money value={ring.overdue} /> vencido
+        </p>
+        <p className="flex items-center gap-1.5 text-xs text-slate-500">
+          <span className="size-2 rounded-full bg-slate-300" aria-hidden /> <Money value={ring.remaining} /> a pagar
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/** Agenda: faixa da semana + contas em aberto em ordem de urgência. */
+function Agenda({ bills, onNavigate }) {
+  const [day, setDay] = useState(null);
+  const strip = weekStrip(bills);
+  const all = agendaItems(bills);
+  const items = (day ? all.filter((item) => item.bill.dueDate === day) : all).slice(0, 6);
+  const label = (item) => (item.tone === "overdue" ? "atraso" : item.days === 0 ? "hoje" : item.days === 1 ? "amanhã" : dueLabel(item.bill.dueDate).replace(/^vence /, ""));
+
+  return (
+    <section>
+      <SectionHeading
+        icon={CalendarDays}
+        title="Agenda"
+        action={
+          <Button size="sm" variant="ghost" onClick={() => onNavigate("bills")}>
+            Ver mês <ArrowRight className="size-3.5" />
+          </Button>
+        }
+      />
+      <div className="mb-3 grid grid-cols-7 gap-1.5">
+        {strip.map((entry, index) => {
+          const selected = day === entry.iso;
+          return (
+            <button
+              key={entry.iso}
+              type="button"
+              onClick={() => setDay(selected ? null : entry.iso)}
+              className={`flex flex-col items-center rounded-2xl py-2 text-center transition ${
+                selected ? "bg-primary text-white" : index === 0 ? "bg-primary-dark text-white" : "bg-white text-primary-dark ring-1 ring-primary/5 hover:ring-primary/20"
+              }`}
+            >
+              <span className={`text-[11px] ${selected || index === 0 ? "text-white/70" : "text-slate-400"}`}>{WEEKDAY_SHORT[entry.date.getDay()]}</span>
+              <span className="text-base font-bold">{entry.date.getDate()}</span>
+              <span className={`mt-0.5 size-1.5 rounded-full ${entry.count ? (selected || index === 0 ? "bg-white" : "bg-red-500") : "bg-transparent"}`} aria-hidden />
+            </button>
+          );
+        })}
+      </div>
+
+      {items.length === 0 ? (
+        <EmptyState
+          icon={CalendarDays}
+          title={day ? "Nada vence nesse dia" : "Nenhuma conta em aberto"}
+          description={day ? "Toque no dia de novo para ver tudo." : "Tudo em dia por aqui."}
+        />
+      ) : (
+        <ul className="space-y-2">
+          {items.map((item) => {
+            const tone = item.tone;
+            return (
+              <li key={item.bill.id} className="flex gap-3">
+                <span className={`w-14 shrink-0 pt-3 text-right text-xs font-semibold ${tone ? DUE_TEXT[tone] : "text-slate-400"}`}>{label(item)}</span>
+                <button
+                  type="button"
+                  onClick={() => onNavigate(item.bill.payeeId ? "team" : "bills")}
+                  className={`flex min-w-0 flex-1 items-center justify-between gap-3 border-l-4 px-3 py-2.5 text-left ${
+                    tone === "overdue"
+                      ? "border-red-500 bg-red-50"
+                      : tone === "today" || tone === "soon"
+                        ? "border-red-300 bg-rose-50"
+                        : "border-slate-200 bg-white"
+                  }`}
+                >
+                  <span className="min-w-0">
+                    <span className={`block truncate text-sm font-semibold ${tone === "overdue" ? "text-red-800" : "text-primary-dark"}`}>{item.bill.creditor}</span>
+                    <span className={`block text-xs ${tone === "overdue" ? "text-red-700" : "text-slate-500"}`}>
+                      {item.bill.payeeId ? (item.bill.paymentMethod === "boleto" ? "boleto · equipe" : "Pix · equipe") : item.bill.category}
+                    </span>
+                  </span>
+                  <Money value={item.remaining} className={`shrink-0 text-sm font-bold ${tone === "overdue" ? "text-red-800" : "text-primary-dark"}`} />
+                </button>
+              </li>
+            );
+          })}
+          {!day && all.length > items.length ? (
+            <li className="pl-17 text-xs font-semibold text-primary">
+              <button type="button" onClick={() => onNavigate("bills")}>
+                + {all.length - items.length} outra(s) conta(s)
+              </button>
+            </li>
+          ) : null}
+        </ul>
+      )}
+    </section>
   );
 }
