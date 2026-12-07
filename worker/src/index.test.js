@@ -94,6 +94,21 @@ describe("worker · extract (OCR)", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).model).toBe("modelo-visao");
   });
 
+  it("limite por minuto com retry-after curto: espera e tenta de novo no mesmo provedor", async () => {
+    let calls = 0;
+    mockFetch(() => (++calls === 1 ? new Response("{}", { status: 429, headers: { "retry-after": "7" } }) : chatOk('{"amount": 5}')));
+    const res = await worker.fetch(post({ action: "extract", base64: "QUJD" }), env({ GEMINI_API_KEY: "", __TEST_NO_SLEEP__: true }));
+    expect(res.status).toBe(200);
+    expect(calls).toBe(2);
+  });
+
+  it("limite por minuto longo: 502 com error rate_limited", async () => {
+    mockFetch(() => new Response("{}", { status: 429, headers: { "retry-after": "300" } }));
+    const res = await worker.fetch(post({ action: "extract", base64: "QUJD" }), env({ GEMINI_API_KEY: "", __TEST_NO_SLEEP__: true }));
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toBe("rate_limited");
+  });
+
   it("comprovante (mode receipt) pede o valor efetivamente pago", async () => {
     const fetchMock = mockFetch(() => chatOk('{"amount": 250.1, "paidAt": "2026-12-06"}'));
     const res = await worker.fetch(post({ action: "extract", base64: "QUJD", mode: "receipt" }), env());

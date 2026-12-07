@@ -141,14 +141,14 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         dueDate: parsed.dueDate ?? todayISO(),
         category: parsed.category ?? "Despesas Extras",
         subcategory: parsed.subcategory ?? "Outros",
-        confidence: parsed.confidence ?? 0.5,
+        confidence: Number.isFinite(Number(parsed.confidence)) ? Number(parsed.confidence) : 0.5,
         notes: parsed.notes ?? "",
         barcode: String(parsed.barcode ?? "").replace(/\D/g, ""),
         cardId: "",
       });
       push({
         role: "assistant",
-        text: `Li o documento${parsed.confidence ? ` (confiança ${Math.round(parsed.confidence * 100)}%)` : ""}. Confira os campos antes de salvar — OCR erra em valor e vencimento.`,
+        text: `Li o documento${Number(parsed.confidence) > 0 ? ` (confiança ${Math.round(Number(parsed.confidence) * 100)}%)` : ""}. Confira os campos antes de salvar — OCR erra em valor e vencimento.`,
       });
     } catch (error) {
       push({ role: "assistant", text: error.message, isError: true });

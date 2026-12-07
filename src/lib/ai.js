@@ -220,13 +220,18 @@ async function tryProxyVision(base64, mimeType, mode) {
     method: 'POST',
     headers: await proxyHeaders(),
     body: JSON.stringify({ action: 'extract', base64, mimeType, ...(mode ? { mode } : {}) }),
-    signal: AbortSignal.timeout(35_000),
+    signal: AbortSignal.timeout(45_000),
   })
-  if (!res.ok) throw { status: res.status }
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw { status: res.status, rateLimited: body?.error === 'rate_limited' }
+  }
   const data = await res.json()
   if (!data || typeof data !== 'object' || data.error) throw { status: res.status }
   return data
 }
+
+const RATE_LIMIT_MSG = 'Muitas fotos em pouco tempo: a IA gratuita pede uma pausa. Espere 1 minuto e mande de novo (ou digite os campos).'
 
 // extractFromImage: proxy (se configurado) → provedores com visão → erro amigável.
 export async function extractFromImage(file) {
@@ -236,12 +241,14 @@ export async function extractFromImage(file) {
   const data = await fileToBase64(file)
   const mimeType = file.type || 'image/jpeg'
 
+  let rateLimited = false
   if (usesProxy) {
     try {
       const parsed = await tryProxyVision(data, mimeType)
       lastUsedProvider = PROXY_PROVIDER
       return parsed
-    } catch {
+    } catch (err) {
+      rateLimited = Boolean(err?.rateLimited)
       // proxy falhou: tenta chaves diretas, se houver
     }
   }
@@ -259,7 +266,7 @@ export async function extractFromImage(file) {
       markProviderExhausted(provider.id, known ? err.isDaily : false)
     }
   }
-  throw new Error('OCR indisponível agora (cota esgotada ou sem conexão). Digite o valor e vencimento manualmente.')
+  throw new Error(rateLimited ? RATE_LIMIT_MSG : 'OCR indisponível agora (sem conexão ou a IA fora do ar). Digite o valor e vencimento manualmente.')
 }
 
 const RECEIPT_PROMPT = `Este é um comprovante de pagamento brasileiro (Pix, boleto pago, transferência).
