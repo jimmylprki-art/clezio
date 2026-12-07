@@ -105,6 +105,14 @@ export function createMemoryStore() {
     async revokeLinks(owner) {
       for (const link of links.values()) if (link.uid === owner) link.revoked = true;
     },
+    async revokeAllLinks() {
+      let count = 0;
+      for (const link of links.values()) if (!link.revoked) {
+        link.revoked = true;
+        count += 1;
+      }
+      return count;
+    },
     async getFlag(key) {
       return flags.get(key) ?? null;
     },
@@ -295,6 +303,11 @@ export function createD1Store(db) {
     async revokeLinks(owner) {
       await ensure();
       await db.prepare(`UPDATE links SET revoked = 1 WHERE uid = ?1`).bind(owner).run();
+    },
+    async revokeAllLinks() {
+      await ensure();
+      const result = await db.prepare(`UPDATE links SET revoked = 1 WHERE revoked = 0`).run();
+      return result?.meta?.changes ?? 0;
     },
     async getFlag(key) {
       await ensure();

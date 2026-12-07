@@ -88,3 +88,23 @@ describe("link por conta", () => {
     expect(await codeOf(await worker.fetch(owner("/api/link", dono), env))).toBe(novo);
   });
 });
+
+describe("reset de todos os links (administrador)", () => {
+  it("só o dono original pode; desliga os links de todas as contas e cada uma ganha um novo", async () => {
+    const { env, token } = await setup();
+    const ana = await token("ana");
+    const anaOld = await codeOf(await worker.fetch(owner("/api/link", ana), env));
+
+    const denied = await worker.fetch(owner("/api/admin/links/revoke-all", ana, { method: "POST" }), env);
+    expect(denied.status).toBe(403);
+
+    const ok = await worker.fetch(owner("/api/admin/links/revoke-all", await token("dono-1"), { method: "POST" }), env);
+    expect(ok.status).toBe(200);
+
+    expect((await worker.fetch(new Request(`${BASE}/lancar?c=${anaOld}`), env)).status).toBe(403);
+    expect((await worker.fetch(new Request(`${BASE}/lancar?c=codigo-antigo-do-link`), env)).status).toBe(403);
+    const anaNew = await codeOf(await worker.fetch(owner("/api/link", ana), env));
+    expect(anaNew).not.toBe(anaOld);
+    expect((await worker.fetch(new Request(`${BASE}/lancar?c=${anaNew}`), env)).status).toBe(200);
+  });
+});

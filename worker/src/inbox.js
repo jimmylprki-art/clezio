@@ -206,7 +206,7 @@ export async function handleInbox(request, env, store, { siteOrigin, verifyUser 
   const ownerRoutes = (path === "/api/inbox" && request.method !== "POST") || request.method === "OPTIONS";
   const isOwner =
     ownerRoutes || path === "/api/inbox/ack" || path === "/api/status" || path === "/api/link" || path === "/api/link/rotate" ||
-    path.startsWith("/api/photo/") || (path === "/api/payees" && request.method === "PUT");
+    path.startsWith("/api/photo/") || path === "/api/admin/links/revoke-all" || (path === "/api/payees" && request.method === "PUT");
 
   if (isOwner) {
     const origin = request.headers.get("Origin");
@@ -277,6 +277,14 @@ export async function handleInbox(request, env, store, { siteOrigin, verifyUser 
         await store.createLink(tenant, code);
       }
       return reply({ url: `${selfOrigin}/lancar?c=${encodeURIComponent(code)}` }, 200, headers);
+    }
+    if (path === "/api/admin/links/revoke-all" && request.method === "POST") {
+      // Só o dono original (OWNER_KEY / OWNER_UIDS): desliga o link de TODAS as contas.
+      // Cada conta ganha um link novo na próxima vez que pedir "Link do funcionário".
+      if (tenant !== "") return reply({ error: "forbidden" }, 403, headers);
+      const revoked = await store.revokeAllLinks();
+      await store.setFlag("legacy_link_revoked", "1");
+      return reply({ ok: true, revoked }, 200, headers);
     }
     if (path === "/api/link/rotate" && request.method === "POST") {
       // Link vazou: o antigo para de funcionar na hora e sai um novo.
