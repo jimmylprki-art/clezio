@@ -49,7 +49,7 @@
     { "id": "dashboard", "label": "Início" },
     { "id": "assistant", "label": "Secretário IA (Voz & Foto)" },
     { "id": "accounts", "label": "Contas (Boletos, Cartões, Categorias)" },
-    { "id": "team", "label": "Equipe & Fornecedores" }
+    { "id": "team", "label": "Pix" }
   ],
   "initialData": {
     "categories": {

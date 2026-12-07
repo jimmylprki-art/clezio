@@ -232,7 +232,7 @@ function teamAnswer(state, monthKey) {
   const people = state.people ?? [];
   const allBills = state.bills ?? [];
   if (!people.length && !allBills.some(isTeamBill)) {
-    return "Ainda não há ninguém cadastrado na Equipe. Abra a aba Equipe para cadastrar funcionários e freelancers com a chave Pix e registrar os pagamentos.";
+    return "Ainda não há ninguém cadastrado na Equipe. Abra a aba Pix para cadastrar funcionários e freelancers com a chave Pix e registrar os pagamentos.";
   }
   const totals = teamTotals(people, allBills, monthKey);
   if (totals.pending <= 0) {
@@ -248,7 +248,7 @@ function teamAnswer(state, monthKey) {
         .slice(0, 5)
         .map((bill) => `${bill.creditor}: ${brl(billRemaining(bill))}, ${dueLabel(bill.dueDate)}${bill.notes ? ` (${bill.notes})` : ""}`),
     ),
-    open.length > 5 ? `…e mais ${open.length - 5}. Veja tudo na aba Equipe.` : null,
+    open.length > 5 ? `…e mais ${open.length - 5}. Veja tudo na aba Pix.` : null,
     `Pago neste mês: ${brl(totals.paidInMonth)}.`,
   ]
     .filter(Boolean)
