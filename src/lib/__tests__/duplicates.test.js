@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barcodeKey, duplicateMessage, findDuplicateBill } from "../duplicates.js";
+import { barcodeKey, duplicateMessage, findDuplicateBill, findDuplicateExpense } from "../duplicates.js";
 import { checkReceipt } from "../receiptCheck.js";
 
 // Código de barras de 44 números e a linha digitável de 47 que o representa.
@@ -51,5 +51,28 @@ describe("checkReceipt", () => {
     expect(checkReceipt({ read: 100, typed: 245.9, remaining: 245.9 })).toMatchObject({ status: "mismatch", amount: 100 });
     expect(checkReceipt({ read: 300, typed: 100, remaining: 245.9 }).status).toBe("mismatch");
     expect(checkReceipt({ read: null, typed: 100, remaining: 245.9 }).status).toBe("unknown");
+  });
+});
+
+describe("duplicidade pelo OCR (leituras diferentes do mesmo boleto)", () => {
+  const enel = [{ id: "e", creditor: "ENEL DISTRIBUIÇÃO SÃO PAULO S/A", totalAmount: 245.9, dueDate: "2026-12-10", barcode: "" }];
+  it("mesmo credor escrito diferente + valor + vencimento", () => {
+    expect(findDuplicateBill(enel, { creditor: "Enel", totalAmount: 245.9, dueDate: "2026-12-10" })?.bill.id).toBe("e");
+    expect(findDuplicateBill(enel, { creditor: "Enel Sao Paulo", totalAmount: "245,90", dueDate: "2026-12-10" })?.bill.id).toBe("e");
+    expect(findDuplicateBill(enel, { creditor: "Sabesp", totalAmount: 245.9, dueDate: "2026-12-10" })).toBeNull();
+  });
+  it("código lido com 1 número errado ainda é o mesmo boleto", () => {
+    const wrong = BARCODE.slice(0, 30) + (BARCODE[30] === "9" ? "8" : "9") + BARCODE.slice(31);
+    expect(findDuplicateBill(bills, { creditor: "?", totalAmount: 1, dueDate: "2030-01-01", barcode: wrong })?.reason).toBe("barcode");
+  });
+  it("dois boletos com códigos bem diferentes não são duplicados, mesmo com valor e data iguais", () => {
+    const other = "34191" + "9".repeat(39);
+    const list = [{ id: "x", creditor: "Escola", totalAmount: 500, dueDate: "2026-12-10", barcode: BARCODE }];
+    expect(findDuplicateBill(list, { creditor: "Escola", totalAmount: 500, dueDate: "2026-12-10", barcode: other })).toBeNull();
+  });
+  it("gasto pela foto: mesmo valor, dia e descrição", () => {
+    const expenses = [{ description: "Supermercado Angeloni", amount: 87.3, date: "2026-12-06T10:00:00" }];
+    expect(findDuplicateExpense(expenses, { description: "ANGELONI", amount: "87,30", date: "2026-12-06" })).toBeTruthy();
+    expect(findDuplicateExpense(expenses, { description: "Angeloni", amount: 87.3, date: "2026-12-07" })).toBeNull();
   });
 });

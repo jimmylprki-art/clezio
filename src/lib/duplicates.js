@@ -23,38 +23,87 @@ export function barcodeKey(value) {
 const normName = (value) =>
   String(value ?? "")
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
+// Palavras que não identificam o credor (o OCR lê "ENEL DISTRIBUICAO SAO PAULO S/A" ou "Enel").
+const NOISE = new Set([
+  "ltda", "sa", "s", "a", "me", "epp", "eireli", "cia", "de", "da", "do", "das", "dos", "e",
+  "boleto", "pagamento", "fatura", "conta", "pix", "ref", "referente", "servicos", "servico",
+  "comercio", "distribuidora", "distribuicao", "brasil", "the",
+]);
+
+const nameTokens = (value) => normName(value).split(" ").filter((t) => t.length >= 3 && !NOISE.has(t) && !/^\d+$/.test(t));
+
+/** Mesmo credor escrito de jeitos diferentes: igual, um contém o outro, ou dividem uma palavra que identifica. */
+export function sameCreditor(a, b) {
+  const x = normName(a);
+  const y = normName(b);
+  if (!x || !y) return false;
+  if (x === y || x.includes(y) || y.includes(x)) return true;
+  const tx = nameTokens(a);
+  const ty = new Set(nameTokens(b));
+  return tx.some((t) => ty.has(t));
+}
+
+/** Códigos de 44 números que diferem em até 2 dígitos: o OCR errou um número. */
+function nearSameCode(a, b) {
+  if (!a || !b || a.length !== 44 || b.length !== 44) return false;
+  let diff = 0;
+  for (let i = 0; i < 44; i += 1) if (a[i] !== b[i] && (diff += 1) > 2) return false;
+  return true;
+}
+
 const billCodeKey = (bill) => barcodeKey(bill?.barcode || bill?.externalMeta?.boletoCode || "");
+const sameMoney = (a, b) => Math.abs(round2(toNumber(a)) - round2(toNumber(b))) < 0.005;
 
 /**
  * Procura um boleto já cadastrado igual ao rascunho.
  * draft: { creditor, totalAmount, dueDate, barcode }
  * Devolve { bill, reason: "barcode" | "same" } ou null.
+ *
+ * Igual = mesmo código de barras (aceita até 2 números lidos errado pelo OCR),
+ * ou mesmo valor + mesmo vencimento + mesmo credor (mesmo escrito diferente),
+ * desde que os dois não tenham códigos de barras claramente diferentes.
  */
 export function findDuplicateBill(bills, draft) {
   const code = barcodeKey(draft?.barcode || "");
-  const creditor = normName(draft?.creditor);
   const amount = round2(toNumber(draft?.totalAmount));
   const due = String(draft?.dueDate ?? "").slice(0, 10);
 
   for (const bill of bills ?? []) {
-    if (code && billCodeKey(bill) === code) return { bill, reason: "barcode" };
+    const other = billCodeKey(bill);
+    if (code && other && (other === code || nearSameCode(other, code))) return { bill, reason: "barcode" };
   }
-  if (!creditor || !due || !(amount > 0)) return null;
+  if (!due || !(amount > 0)) return null;
   for (const bill of bills ?? []) {
+    const other = billCodeKey(bill);
+    if (code && other && other !== code && !nearSameCode(other, code)) continue; // dois boletos diferentes
     if (
-      normName(bill.creditor) === creditor &&
       String(bill.dueDate ?? "").slice(0, 10) === due &&
-      Math.abs(round2(toNumber(bill.totalAmount)) - amount) < 0.005
+      sameMoney(bill.totalAmount, amount) &&
+      sameCreditor(bill.creditor, draft?.creditor)
     ) {
       return { bill, reason: "same" };
     }
   }
   return null;
+}
+
+/** Gasto repetido: mesmo valor, mesmo dia e mesma descrição (mesmo escrita diferente). */
+export function findDuplicateExpense(expenses, draft) {
+  const day = String(draft?.date ?? "").slice(0, 10);
+  if (!day || !(round2(toNumber(draft?.amount)) > 0)) return null;
+  return (
+    (expenses ?? []).find(
+      (e) =>
+        String(e.date ?? "").slice(0, 10) === day &&
+        sameMoney(e.amount, draft.amount) &&
+        sameCreditor(e.description, draft.description),
+    ) ?? null
+  );
 }
 
 /** Texto para mostrar quando o cadastro é barrado. */
