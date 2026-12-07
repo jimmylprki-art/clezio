@@ -4,26 +4,45 @@
  * texto —; quem agenda é nativeAlarms.js.
  *
  * Regras:
- * - Boleto em aberto: 10, 7 e 1 dia antes e no dia, às 08:30.
- * - Vencido: todo dia às 08:30 até a baixa (dentro do horizonte).
- * - Pagamento recorrente da Equipe ainda não lançado: no dia, às 08:30.
+ * - Boleto em aberto: 10, 7 e 1 dia antes, às 09:30.
+ * - No dia do vencimento: 09:30 e repete a cada 2 horas até 17:30.
+ * - Vencido: todo dia, 09:30 e a cada 2 horas até 17:30, até a baixa.
+ * - Pagamento recorrente da Equipe ainda não lançado: no dia, 09:30 e repete.
  * O plano é refeito a cada mudança, então o horizonte "anda" sozinho.
  */
 import { ALERT_STEPS, billRemaining, isBillSettled } from "./finance.js";
 import { brl, parseDay, toISODay } from "./format.js";
 import { TEAM_CATEGORY, matchesRule } from "./team.js";
 
-export const ALARM_HOUR = 8;
+export const ALARM_HOUR = 9;
 export const ALARM_MINUTE = 30;
+/** No dia do vencimento e em atraso o alarme repete: 09:30, 11:30, 13:30, 15:30 e 17:30. */
+export const REPEAT_EVERY_HOURS = 2;
+export const LAST_REPEAT_HOUR = 17;
 export const HORIZON_DAYS = 21;
 /** iOS guarda no máximo 64 avisos agendados por app: fica uma folga. */
 export const MAX_ALARMS = 60;
 
-const at = (iso) => {
+const at = (iso, hour = ALARM_HOUR) => {
   const date = parseDay(iso);
-  date.setHours(ALARM_HOUR, ALARM_MINUTE, 0, 0);
+  date.setHours(hour, ALARM_MINUTE, 0, 0);
   return date;
 };
+
+/** Horários do dia em que o alarme insiste: [9, 11, 13, 15, 17]. */
+export const REPEAT_HOURS = Array.from(
+  { length: Math.floor((LAST_REPEAT_HOUR - ALARM_HOUR) / REPEAT_EVERY_HOURS) + 1 },
+  (_, i) => ALARM_HOUR + i * REPEAT_EVERY_HOURS,
+);
+
+/** O mesmo aviso em cada horário de repetição; o primeiro mantém o id de sempre. */
+function repeated(key, iso, alarm) {
+  return REPEAT_HOURS.map((hour, i) => ({
+    ...alarm,
+    id: alarmId(i === 0 ? key : `${key}@${hour}`),
+    at: at(iso, hour),
+  }));
+}
 
 const addDays = (iso, days) => {
   const date = parseDay(iso);
@@ -67,7 +86,10 @@ export function plannedAlarms({ bills = [], people = [] }, now = new Date()) {
     for (const step of ALERT_STEPS) {
       const iso = addDays(bill.dueDate, -step);
       if (iso < todayIso || iso > lastIso) continue;
-      plan.push({ id: alarmId(`bill:${bill.id}:${iso}`), at: at(iso), billId: bill.id, ...billText(bill, iso, bill.dueDate) });
+      const alarm = { billId: bill.id, ...billText(bill, iso, bill.dueDate) };
+      const key = `bill:${bill.id}:${iso}`;
+      if (step === 0) plan.push(...repeated(key, iso, alarm));
+      else plan.push({ id: alarmId(key), at: at(iso), ...alarm });
     }
     for (let iso = addDays(bill.dueDate, 1); iso <= lastIso; iso = addDays(iso, 1)) {
       if (iso < todayIso) continue;
@@ -78,13 +100,13 @@ export function plannedAlarms({ bills = [], people = [] }, now = new Date()) {
   }
   for (const [iso, list] of overdueByDay) {
     const total = list.reduce((sum, bill) => sum + billRemaining(bill), 0);
-    plan.push({
-      id: alarmId(`overdue:${iso}`),
-      at: at(iso),
-      title: list.length === 1 ? `Em atraso: ${list[0].creditor}` : `${list.length} contas em atraso`,
-      body: `${brl(total)} em aberto. Dê baixa no Clézio quando pagar.`,
-      ...(list.length === 1 ? { billId: list[0].id } : {}),
-    });
+    plan.push(
+      ...repeated(`overdue:${iso}`, iso, {
+        title: list.length === 1 ? `Em atraso: ${list[0].creditor}` : `${list.length} contas em atraso`,
+        body: `${brl(total)} em aberto. Dê baixa no Clézio quando pagar.`,
+        ...(list.length === 1 ? { billId: list[0].id } : {}),
+      }),
+    );
   }
 
   // Recorrentes da Equipe que ainda não viraram pagamento lançado.
@@ -93,12 +115,12 @@ export function plannedAlarms({ bills = [], people = [] }, now = new Date()) {
     if (!person.active || !person.recurring || !(person.agreedAmount > 0)) continue;
     for (let iso = todayIso; iso <= lastIso; iso = addDays(iso, 1)) {
       if (!matchesRule(person, parseDay(iso)) || launched.has(`${person.id}:${iso}`)) continue;
-      plan.push({
-        id: alarmId(`person:${person.id}:${iso}`),
-        at: at(iso),
-        title: `Pagamento da equipe: ${person.name}`,
-        body: `${brl(person.agreedAmount)} para pagar hoje.`,
-      });
+      plan.push(
+        ...repeated(`person:${person.id}:${iso}`, iso, {
+          title: `Pagamento da equipe: ${person.name}`,
+          body: `${brl(person.agreedAmount)} para pagar hoje.`,
+        }),
+      );
     }
   }
 
