@@ -14,6 +14,28 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+/*
+ * Versão nova publicada: o app do iPhone (Tela de Início) fica aberto em
+ * segundo plano por dias e não recarrega sozinho. Ao voltar para o app, ele
+ * confere se o site mudou e recarrega na hora.
+ */
+async function reloadIfNewVersion() {
+  try {
+    const current = document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute("src");
+    if (!current) return;
+    const html = await (await fetch(`${import.meta.env.BASE_URL}index.html`, { cache: "no-store" })).text();
+    const latest = /src="([^"]*\/assets\/index-[^"]+\.js)"/.exec(html)?.[1];
+    if (latest && !latest.endsWith(current.split("/").pop())) window.location.reload();
+  } catch {
+    /* sem internet: segue com a versão atual */
+  }
+}
+if (import.meta.env.PROD) {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void reloadIfNewVersion();
+  });
+}
+
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <FinanceProvider>

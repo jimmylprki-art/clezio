@@ -25,7 +25,7 @@ import { Badge, Button, Card, Field, IconButton, Input, Money, Select, Textarea 
 import { agendaItems } from "../lib/agenda.js";
 import { cleanBarcode } from "../lib/due.js";
 import { PaymentModal } from "./Bills.jsx";
-import { duplicateMessage, findDuplicateBill } from "../lib/duplicates.js";
+import { duplicateMessage, findDuplicateBill, findDuplicateExpense } from "../lib/duplicates.js";
 
 const GREETING = isAiEnabled
   ? "Oi, sou o Clézio. Fale ou digite um gasto, mande a foto de um boleto que eu leio os campos, ou pergunte sobre o seu mês."
@@ -216,7 +216,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
       actions.addBill(input);
       push({ role: "assistant", text: `Boleto salvo: ${draft.creditor || draft.description}, ${brl(draft.amount)}, vence em ${draft.dueDate}. O alarme já está armado.` });
     } else {
-      actions.addExpense({
+      const expense = {
         description: draft.description || "Lançamento",
         amount: draft.amount,
         category: draft.category,
@@ -224,7 +224,20 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         cardId: draft.cardId || null,
         cardName: cards.find((card) => card.id === draft.cardId)?.name ?? null,
         date: draft.date,
-      });
+      };
+      // Foto lida duas vezes (mesmo comprovante/nota): não lança o gasto de novo.
+      const repeated = imageName && draft.date ? findDuplicateExpense(state.expenses, expense) : null;
+      if (repeated) {
+        push({
+          role: "assistant",
+          text: `Este gasto já está lançado: ${repeated.description}, ${brl(repeated.amount)} em ${String(repeated.date).slice(0, 10).split("-").reverse().join("/")}. Não lancei de novo.`,
+          isError: true,
+        });
+        setDraft(null);
+        setImageName(null);
+        return;
+      }
+      actions.addExpense(expense);
       push({ role: "assistant", text: `Gasto salvo: ${draft.description}, ${brl(draft.amount)} em ${draft.category}.` });
     }
     setDraft(null);
