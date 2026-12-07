@@ -94,6 +94,14 @@ describe("worker · extract (OCR)", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).model).toBe("modelo-visao");
   });
 
+  it("comprovante (mode receipt) pede o valor efetivamente pago", async () => {
+    const fetchMock = mockFetch(() => chatOk('{"amount": 250.1, "paidAt": "2026-12-06"}'));
+    const res = await worker.fetch(post({ action: "extract", base64: "QUJD", mode: "receipt" }), env());
+    expect(await res.json()).toMatchObject({ amount: 250.1 });
+    const prompt = JSON.parse(fetchMock.mock.calls[0][1].body).messages[0].content[0].text;
+    expect(prompt).toContain("EFETIVAMENTE PAGO");
+  });
+
   it("sem imagem → 400", async () => {
     const res = await worker.fetch(post({ action: "extract" }), env());
     expect(res.status).toBe(400);

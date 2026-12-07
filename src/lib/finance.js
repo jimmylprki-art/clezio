@@ -111,7 +111,12 @@ export function applyPayment(bill, amount, date = new Date(), extra = {}) {
         : billPaid(bill) > 0
           ? [{ date: null, amount: round2(billPaid(bill)) }]
           : []),
-      { date: stamp, amount: round2(value), ...(extra.receiptId ? { receiptId: String(extra.receiptId) } : {}) },
+      {
+        date: stamp,
+        amount: round2(value),
+        ...(extra.receiptId ? { receiptId: String(extra.receiptId) } : {}),
+        ...(extra.receiptAmount > 0 ? { receiptAmount: round2(extra.receiptAmount) } : {}),
+      },
     ],
   };
 }

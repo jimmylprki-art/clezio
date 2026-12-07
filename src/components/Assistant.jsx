@@ -25,6 +25,7 @@ import { Badge, Button, Card, Field, IconButton, Input, Money, Select, Textarea 
 import { agendaItems } from "../lib/agenda.js";
 import { cleanBarcode } from "../lib/due.js";
 import { PaymentModal } from "./Bills.jsx";
+import { duplicateMessage, findDuplicateBill } from "../lib/duplicates.js";
 
 const GREETING = isAiEnabled
   ? "Oi, sou o Clézio. Fale ou digite um gasto, mande a foto de um boleto que eu leio os campos, ou pergunte sobre o seu mês."
@@ -196,7 +197,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
     if (!draft || !draft.amount) return;
 
     if (draft.kind === "bill") {
-      actions.addBill({
+      const input = {
         creditor: draft.creditor || draft.description || "Boleto",
         category: draft.category,
         subcategory: draft.subcategory,
@@ -204,7 +205,15 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         dueDate: draft.dueDate || todayISO(),
         notes: draft.notes || "Lançado pelo Secretário",
         barcode: draft.barcode || "",
-      });
+      };
+      const dup = findDuplicateBill(state.bills, input);
+      if (dup) {
+        push({ role: "assistant", text: `${duplicateMessage(dup)} Não cadastrei de novo.`, isError: true });
+        setDraft(null);
+        setImageName(null);
+        return;
+      }
+      actions.addBill(input);
       push({ role: "assistant", text: `Boleto salvo: ${draft.creditor || draft.description}, ${brl(draft.amount)}, vence em ${draft.dueDate}. O alarme já está armado.` });
     } else {
       actions.addExpense({
