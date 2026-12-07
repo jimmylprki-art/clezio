@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { canIBuy, cardAvailable, cardUtilization, manifesto } from "../lib/finance.js";
 import { classify } from "../lib/localAdvisor.js";
-import { DUE_TEXT, dueTone } from "../lib/due.js";
+import { DUE_TEXT } from "../lib/due.js";
 import { HOME_SECTIONS, toggleHomeSection } from "../lib/homeSections.js";
 import { dedupeStatement, parseStatement } from "../lib/importStatement.js";
 import { brl, dueLabel, momentLabel, monthLabel, parseMoney, pct } from "../lib/format.js";
