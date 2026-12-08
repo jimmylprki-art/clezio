@@ -367,7 +367,8 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
  * Baixa com comprovante obrigatório (foto ou print do pagamento).
  * A foto vai para o servidor; a baixa guarda só o id do comprovante.
  */
-export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
+export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
+  const receiving = mode === "receive";
   const { actions } = useFinance();
   const [value, setValue] = useState(() => (bill ? moneyText(billRemaining(bill)) : ""));
   const [photo, setPhoto] = useState(null);
@@ -427,7 +428,8 @@ export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
     setError("");
     try {
       const receiptId = await uploadReceipt(photo);
-      actions.payBill(bill.id, parsed, { receiptId, receiptAmount: verdict?.amount ?? null });
+      const pay = receiving ? actions.receivePayment : actions.payBill;
+      pay(bill.id, parsed, { receiptId, receiptAmount: verdict?.amount ?? null });
       onClose();
     } catch (err) {
       setError(err?.message || "Não consegui enviar o comprovante.");
@@ -438,7 +440,7 @@ export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
   return (
     <Modal
       open={Boolean(bill)}
-      title={title}
+      title={title ?? (receiving ? "Registrar recebimento" : "Dar baixa")}
       description={`${bill.creditor} · saldo de ${brl(remaining)}`}
       onClose={onClose}
       footer={
@@ -448,13 +450,16 @@ export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
           </Button>
           <Button onClick={submit} disabled={!ready}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
-            {busy ? "Enviando…" : `Baixar ${parsed > 0 ? brl(parsed) : ""}`}
+            {busy ? "Enviando…" : `${receiving ? "Recebi" : "Baixar"} ${parsed > 0 ? brl(parsed) : ""}`}
           </Button>
         </>
       }
     >
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Valor da baixa (R$)" hint="Baixa parcial mantém o alarme ativo até zerar o saldo.">
+        <Field
+          label={receiving ? "Valor recebido (R$)" : "Valor da baixa (R$)"}
+          hint={receiving ? "Recebimento parcial mantém o lembrete até zerar." : "Baixa parcial mantém o alarme ativo até zerar o saldo."}
+        >
           <MoneyInput autoFocus value={value} onChange={setValue} />
         </Field>
 
@@ -488,7 +493,8 @@ export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
 
         <div className={`rounded-2xl p-3 ${photo ? "bg-emerald-50 ring-1 ring-emerald-200" : "bg-amber-50 ring-1 ring-amber-200"}`}>
           <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
-            <Receipt className="size-3.5" /> Comprovante de pagamento <span className="text-red-600">*</span>
+            <Receipt className="size-3.5" /> {receiving ? "Comprovante do recebimento" : "Comprovante de pagamento"}{" "}
+            <span className="text-red-600">*</span>
           </p>
           <p className="mt-0.5 text-[11px] text-slate-500">Obrigatório: foto ou print do comprovante do banco.</p>
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pick} />

@@ -55,3 +55,27 @@ describe("plannedAlarms", () => {
     expect(alarmId("x")).toBeGreaterThan(0);
   });
 });
+
+describe("valores a receber (categorias \"Me devem\")", () => {
+  it("avisa antes e no dia como 'A receber' e lembra uma vez por dia quando atrasa", () => {
+    const now = new Date(2026, 11, 6, 8, 0);
+    const plan = plannedAlarms(
+      {
+        receivables: [
+          { id: "r1", creditor: "João", totalAmount: 500, paidAmount: 0, dueDate: "2026-12-08" },
+          { id: "r2", creditor: "Maria", totalAmount: 200, paidAmount: 0, dueDate: "2026-12-01" },
+          { id: "r3", creditor: "Pago", totalAmount: 100, paidAmount: 100, dueDate: "2026-12-08" },
+        ],
+      },
+      now,
+    );
+    const joao = plan.filter((a) => a.title === "A receber: João");
+    expect(joao.length).toBeGreaterThan(0);
+    expect(joao[0].body).toMatch(/para receber/);
+    const late = plan.filter((a) => /te devendo|a receber atrasados/.test(a.title));
+    expect(late[0].title).toBe("Maria está te devendo");
+    expect(new Set(late.map((a) => a.at.toDateString())).size).toBe(late.length);
+    expect(plan.some((a) => /Pago/.test(a.title))).toBe(false);
+    expect(plan.some((a) => /contas em atraso|Em atraso/.test(a.title))).toBe(false);
+  });
+});
