@@ -4,6 +4,7 @@ import { colorForCategory } from "../lib/finance.js";
 import { subscriptionExpenses } from "../lib/localAdvisor.js";
 import { brl, monthLabel, parseMoney, pct } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
+import CustomCategories from "./CustomCategories.jsx";
 import {
   Button,
   Card,
@@ -34,6 +35,8 @@ export default function Categories() {
         caption="compras + boletos pagos, por categoria"
         stats={buckets.buckets.map((bucket) => ({ label: bucket.label, value: bucket.amount }))}
       />
+
+      <CustomCategories />
 
       {subs.length > 0 ? (
         <Card className="bg-amber-50 ring-amber-200/60">

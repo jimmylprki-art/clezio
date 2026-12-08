@@ -342,7 +342,7 @@ function ExactAlarmHint() {
 
 /** Navegador / Tela de Início: alarmes por push, com a tela desligada. */
 function PushAlarms() {
-  const { user, bills, people, settings } = useFinance();
+  const { user, bills, people, receivables, settings } = useFinance();
   const [on, setOn] = useState(pushEnabled());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -397,7 +397,7 @@ function PushAlarms() {
               onClick={() =>
                 run(async () => {
                   await enablePush();
-                  await syncPushAlarms(settings.alertsEnabled ? { bills, people } : { bills: [], people: [] });
+                  await syncPushAlarms(settings.alertsEnabled ? { bills, people, receivables } : { bills: [], people: [] });
                 }, "Alarmes ligados neste aparelho.")
               }
             >

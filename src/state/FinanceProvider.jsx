@@ -7,6 +7,7 @@
  * tenham um só ponto de entrada.
  */
 import { findDuplicateBill } from "../lib/duplicates.js";
+import { cleanExtra, normalizeCustomCategory, normalizeReceivable } from "../lib/customCategories.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { alertsFor, playAlarmTone, showNotification, upcomingAlerts } from "../lib/alarm.js";
 import { cancelNativeAlarms, isNativeApp, syncNativeAlarms } from "../lib/nativeAlarms.js";
@@ -183,12 +184,14 @@ export function FinanceProvider({ children }) {
   useEffect(() => {
     if (!alarmsReady) return undefined;
     const timer = setTimeout(() => {
-      const plan = state.settings.alertsEnabled ? { bills: state.bills, people: state.people } : { bills: [], people: [] };
+      const plan = state.settings.alertsEnabled
+        ? { bills: state.bills, people: state.people, receivables: state.receivables }
+        : { bills: [], people: [] };
       // App instalado: agenda no próprio celular. Navegador: o servidor manda por push.
       (isNativeApp() ? syncNativeAlarms(plan) : syncPushAlarms(plan)).catch(() => {});
     }, 1500);
     return () => clearTimeout(timer);
-  }, [alarmsReady, state.bills, state.people, state.settings.alertsEnabled, alarmDay]);
+  }, [alarmsReady, state.bills, state.people, state.receivables, state.settings.alertsEnabled, alarmDay]);
 
   /* -------------------------------------------------------------- alarmes */
 
@@ -341,6 +344,110 @@ export function FinanceProvider({ children }) {
     setState((prev) => ({ ...prev, bills: prev.bills.filter((bill) => bill.id !== id) }));
   }, []);
 
+  /* ------------------------------------------- categorias personalizadas */
+
+  /** Cria a categoria; "Eu pago" também vira categoria dos boletos. Devolve o id. */
+  const addCustomCategory = useCallback((input) => {
+    const category = normalizeCustomCategory(input);
+    setState((prev) => ({
+      ...prev,
+      customCategories: [...prev.customCategories, category],
+      categories:
+        category.direction === "pay" && !prev.categories[category.name]
+          ? { ...prev.categories, [category.name]: [] }
+          : prev.categories,
+    }));
+    return category.id;
+  }, []);
+
+  /** Edita nome e campos (o tipo não muda: os itens já lançados dependem dele). */
+  const updateCustomCategory = useCallback((id, patch) => {
+    setState((prev) => {
+      const current = prev.customCategories.find((cat) => cat.id === id);
+      if (!current) return prev;
+      const next = normalizeCustomCategory({ ...current, ...patch, id, direction: current.direction });
+      const renamed = next.name !== current.name;
+      let categories = prev.categories;
+      if (current.direction === "pay" && renamed) {
+        const { [current.name]: subs = [], ...rest } = prev.categories;
+        categories = { ...rest, [next.name]: subs };
+      }
+      return {
+        ...prev,
+        categories,
+        customCategories: prev.customCategories.map((cat) => (cat.id === id ? next : cat)),
+        bills: renamed
+          ? prev.bills.map((bill) => (bill.customCategoryId === id ? { ...bill, category: next.name } : bill))
+          : prev.bills,
+        receivables: renamed
+          ? prev.receivables.map((item) => (item.customCategoryId === id ? { ...item, category: next.name } : item))
+          : prev.receivables,
+      };
+    });
+  }, []);
+
+  /** Apaga a categoria e os itens lançados nela. */
+  const removeCustomCategory = useCallback((id) => {
+    setState((prev) => {
+      const current = prev.customCategories.find((cat) => cat.id === id);
+      if (!current) return prev;
+      const { [current.name]: _removed, ...rest } = prev.categories;
+      return {
+        ...prev,
+        customCategories: prev.customCategories.filter((cat) => cat.id !== id),
+        categories: current.direction === "pay" ? rest : prev.categories,
+        bills: prev.bills.filter((bill) => bill.customCategoryId !== id),
+        receivables: prev.receivables.filter((item) => item.customCategoryId !== id),
+      };
+    });
+  }, []);
+
+  /**
+   * Lança um item na categoria: "Eu pago" vira boleto; "Me devem" vira valor a receber.
+   * Item repetido (mesma pessoa + valor + vencimento) não entra.
+   */
+  const addCustomItem = useCallback((categoryId, input) => {
+    setState((prev) => {
+      const category = prev.customCategories.find((cat) => cat.id === categoryId);
+      if (!category) return prev;
+      const base = {
+        creditor: input.creditor,
+        totalAmount: input.totalAmount,
+        dueDate: input.dueDate,
+        notes: input.notes ?? "",
+        category: category.name,
+        customCategoryId: category.id,
+        extra: cleanExtra(category.fields, input.extra),
+      };
+      if (category.direction === "receive") {
+        if (findDuplicateBill(prev.receivables, base)) return prev;
+        return { ...prev, receivables: [normalizeReceivable({ ...base, id: uid("rec") }), ...prev.receivables] };
+      }
+      if (findDuplicateBill(prev.bills, base)) return prev;
+      return {
+        ...prev,
+        bills: [
+          normalizeBill({ ...base, subcategory: "", id: uid("bill"), paidAmount: 0, alertsSent: {} }),
+          ...prev.bills,
+        ],
+      };
+    });
+  }, []);
+
+  /** Recebimento (parcial ou total) de um valor a receber, com o comprovante. */
+  const receivePayment = useCallback((id, amount, extra = {}) => {
+    const value = Math.abs(toNumber(amount));
+    if (!value) return;
+    setState((prev) => ({
+      ...prev,
+      receivables: prev.receivables.map((item) => (item.id === id ? applyPayment(item, value, new Date(), extra) : item)),
+    }));
+  }, []);
+
+  const removeReceivable = useCallback((id) => {
+    setState((prev) => ({ ...prev, receivables: prev.receivables.filter((item) => item.id !== id) }));
+  }, []);
+
   /* ---------------------------------------------------------------- equipe */
 
   const addPerson = useCallback((input) => {
@@ -478,8 +585,20 @@ export function FinanceProvider({ children }) {
       updatePerson,
       removePerson,
       addTeamPayment,
+      addCustomCategory,
+      updateCustomCategory,
+      removeCustomCategory,
+      addCustomItem,
+      receivePayment,
+      removeReceivable,
     }),
     [
+      addCustomCategory,
+      updateCustomCategory,
+      removeCustomCategory,
+      addCustomItem,
+      receivePayment,
+      removeReceivable,
       addPerson,
       updatePerson,
       removePerson,
@@ -513,6 +632,8 @@ export function FinanceProvider({ children }) {
       bills: state.bills,
       expenses: state.expenses,
       people: state.people,
+      customCategories: state.customCategories,
+      receivables: state.receivables,
       categoryTree: state.categories,
       activeMonth,
       snapshot,

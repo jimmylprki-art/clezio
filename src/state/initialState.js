@@ -1,3 +1,4 @@
+import { normalizeCustomCategory, normalizeReceivable } from "../lib/customCategories.js";
 /**
  * Estado inicial e hidratação.
  *
@@ -64,6 +65,9 @@ export function normalizeBill(bill) {
     // Lançado pelo formulário externo (Worker): id na caixa de entrada e quem lançou.
     externalId: bill.externalId ?? null,
     externalMeta: bill.externalMeta && typeof bill.externalMeta === "object" ? bill.externalMeta : null,
+    // Item de uma categoria criada pela pessoa: id da categoria e os campos dela.
+    customCategoryId: bill.customCategoryId ?? null,
+    extra: bill.extra && typeof bill.extra === "object" ? bill.extra : {},
   };
 }
 
@@ -121,6 +125,8 @@ export function createInitialState({ seeded = true } = {}) {
       ? initialData.expenses.map((expense) => normalizeExpense({ ...expense, date: seedDate(expense.date) }))
       : [],
     people: [],
+    customCategories: [],
+    receivables: [],
     settings: {
       income: 0,
       privacyMode: false,
@@ -153,6 +159,8 @@ export function hydrate(raw) {
     bills: Array.isArray(raw.bills) ? raw.bills.map(normalizeBill) : base.bills,
     expenses: Array.isArray(raw.expenses) ? raw.expenses.map(normalizeExpense) : base.expenses,
     people: Array.isArray(raw.people) ? raw.people.map((person) => normalizePerson(person)) : [],
+    customCategories: Array.isArray(raw.customCategories) ? raw.customCategories.map(normalizeCustomCategory) : [],
+    receivables: Array.isArray(raw.receivables) ? raw.receivables.map(normalizeReceivable) : [],
     settings: {
       ...base.settings,
       ...(raw.settings ?? {}),

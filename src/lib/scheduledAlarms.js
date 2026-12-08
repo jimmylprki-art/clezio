@@ -61,12 +61,18 @@ export function alarmId(key) {
 }
 
 function billText(bill, dayIso, dueIso) {
-  const label = bill.category === TEAM_CATEGORY || bill.payeeId ? "Pagamento da equipe" : "Boleto";
+  const label = bill.receivable
+    ? "A receber"
+    : bill.category === TEAM_CATEGORY || bill.payeeId
+      ? "Pagamento da equipe"
+      : "Boleto";
   const diff = Math.round((parseDay(dueIso) - parseDay(dayIso)) / 86_400_000);
   const when = diff < 0 ? "em atraso" : diff === 0 ? "vence hoje" : diff === 1 ? "vence amanhã" : `vence em ${diff} dias`;
   return {
     title: `${label}: ${bill.creditor}`,
-    body: `${brl(billRemaining(bill))} em aberto — ${when}.`,
+    body: bill.receivable
+      ? `${brl(billRemaining(bill))} para receber — ${when}.`
+      : `${brl(billRemaining(bill))} em aberto — ${when}.`,
   };
 }
 
@@ -74,14 +80,16 @@ function billText(bill, dayIso, dueIso) {
  * @returns Array<{ id, at: Date, title, body, billId? }> em ordem de horário,
  *   só no futuro, até MAX_ALARMS.
  */
-export function plannedAlarms({ bills = [], people = [] }, now = new Date()) {
+export function plannedAlarms({ bills = [], people = [], receivables = [] }, now = new Date()) {
   const todayIso = toISODay(now);
   const lastIso = addDays(todayIso, HORIZON_DAYS);
   const plan = [];
 
   // Vencidos: um aviso por dia somando todos, para não lotar a fila do celular.
   const overdueByDay = new Map();
-  for (const bill of bills) {
+  const lateToReceive = new Map();
+  const items = [...bills, ...receivables.map((item) => ({ ...item, receivable: true }))];
+  for (const bill of items) {
     if (isBillSettled(bill) || !(billRemaining(bill) > 0) || !bill.dueDate) continue;
     for (const step of ALERT_STEPS) {
       const iso = addDays(bill.dueDate, -step);
@@ -91,12 +99,23 @@ export function plannedAlarms({ bills = [], people = [] }, now = new Date()) {
       if (step === 0) plan.push(...repeated(key, iso, alarm));
       else plan.push({ id: alarmId(key), at: at(iso), ...alarm });
     }
+    const byDay = bill.receivable ? lateToReceive : overdueByDay;
     for (let iso = addDays(bill.dueDate, 1); iso <= lastIso; iso = addDays(iso, 1)) {
       if (iso < todayIso) continue;
-      const list = overdueByDay.get(iso) ?? [];
+      const list = byDay.get(iso) ?? [];
       list.push(bill);
-      overdueByDay.set(iso, list);
+      byDay.set(iso, list);
     }
+  }
+  // A receber atrasado: um lembrete por dia às 09:30 (sem repetir).
+  for (const [iso, list] of lateToReceive) {
+    const total = list.reduce((sum, item) => sum + billRemaining(item), 0);
+    plan.push({
+      id: alarmId(`late-receive:${iso}`),
+      at: at(iso),
+      title: list.length === 1 ? `${list[0].creditor} está te devendo` : `${list.length} valores a receber atrasados`,
+      body: `${brl(total)} para receber. Marque "Recebi" no Clézio quando entrar.`,
+    });
   }
   for (const [iso, list] of overdueByDay) {
     const total = list.reduce((sum, bill) => sum + billRemaining(bill), 0);
