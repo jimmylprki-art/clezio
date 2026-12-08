@@ -12,7 +12,7 @@ export const TABS = [
 export const ACCOUNT_SECTIONS = [
   { id: "bills", label: "Boletos" },
   { id: "cards", label: "Cartões" },
-  { id: "categories", label: "Categorias" },
+  { id: "categories", label: "Contas" },
 ];
 
 export const isAccountSection = (id) => ACCOUNT_SECTIONS.some((section) => section.id === id);

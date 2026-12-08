@@ -48,7 +48,7 @@
   "navigationTabs": [
     { "id": "dashboard", "label": "Início" },
     { "id": "assistant", "label": "Secretário IA (Voz & Foto)" },
-    { "id": "accounts", "label": "Contas (Boletos, Cartões, Categorias)" },
+    { "id": "accounts", "label": "Contas (Boletos, Cartões, Contas)" },
     { "id": "team", "label": "Pix" }
   ],
   "initialData": {
