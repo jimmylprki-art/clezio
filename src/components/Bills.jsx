@@ -30,6 +30,7 @@ import { isTeamBill } from "../lib/team.js";
 import { DUE_CARD, DUE_TEXT, barcodeLooksValid, cleanBarcode, dueTone, formatBarcode } from "../lib/due.js";
 import { compressImage, getReceipt, uploadReceipt } from "../lib/receipts.js";
 import { duplicateMessage, findDuplicateBill } from "../lib/duplicates.js";
+import { moneyText } from "../lib/moneyMask.js";
 import { checkReceipt, readAmount } from "../lib/receiptCheck.js";
 import { readReceipt } from "../lib/ai.js";
 import { useFinance } from "../state/financeContext.js";
@@ -47,6 +48,7 @@ import {
   Segmented,
   Select,
   Textarea,
+  MoneyInput,
 } from "./ui/primitives.jsx";
 
 const FILTERS = [
@@ -367,7 +369,7 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
  */
 export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
   const { actions } = useFinance();
-  const [value, setValue] = useState(() => (bill ? String(billRemaining(bill)).replace(".", ",") : ""));
+  const [value, setValue] = useState(() => (bill ? moneyText(billRemaining(bill)) : ""));
   const [photo, setPhoto] = useState(null);
   // Leitura do valor no comprovante: null (sem foto), { reading: true } ou { amount, failed }.
   const [receipt, setReceipt] = useState(null);
@@ -453,7 +455,7 @@ export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
     >
       <form onSubmit={submit} className="space-y-4">
         <Field label="Valor da baixa (R$)" hint="Baixa parcial mantém o alarme ativo até zerar o saldo.">
-          <Input inputMode="decimal" autoFocus value={value} onChange={(event) => setValue(event.target.value)} />
+          <MoneyInput autoFocus value={value} onChange={setValue} />
         </Field>
 
         <div className="flex gap-2">
@@ -462,7 +464,7 @@ export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
               key={fraction}
               size="sm"
               variant="subtle"
-              onClick={() => setValue(String(round2(remaining * fraction)))}
+              onClick={() => setValue(moneyText(round2(remaining * fraction)))}
             >
               {fraction === 1 ? "Quitar tudo" : `${Math.round(fraction * 100)}%`}
             </Button>
@@ -510,7 +512,7 @@ export function PaymentModal({ bill, onClose, title = "Dar baixa" }) {
             typed={parsed}
             manualOk={manualOk}
             onManualOk={setManualOk}
-            onUseAmount={(amount) => setValue(String(amount).replace(".", ","))}
+            onUseAmount={(amount) => setValue(moneyText(amount))}
             onSwap={() => fileRef.current?.click()}
           />
         ) : null}
@@ -678,13 +680,7 @@ function NewBillModal({ open, onClose }) {
         </Field>
 
         <Field label="Valor total (R$)">
-          <Input
-            required
-            inputMode="decimal"
-            value={form.amount}
-            placeholder="285,50"
-            onChange={(event) => update({ amount: event.target.value })}
-          />
+          <MoneyInput required value={form.amount} placeholder="285,50" onChange={(amount) => update({ amount })} />
         </Field>
 
         <Field label="Vencimento">

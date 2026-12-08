@@ -1,3 +1,4 @@
+import { moneyText } from "../lib/moneyMask.js";
 import { useEffect, useMemo, useState } from "react";
 import { BellRing, CheckCircle2, ChevronDown, ChevronUp, Copy, FileImage, Pencil, Plus, RefreshCw, Repeat, Send, Trash2, Truck, UserRound, Users, Wallet } from "lucide-react";
 import { BILL_STATUS_LABELS, billRemaining, billStatus, isBillSettled } from "../lib/finance.js";
@@ -18,7 +19,7 @@ import { useFinance } from "../state/financeContext.js";
 import { DUE_CARD, DUE_TEXT, dueTone } from "../lib/due.js";
 import { BarcodeBox, ReceiptChips } from "./Bills.jsx";
 import { PaymentModal } from "./Bills.jsx";
-import { Badge, Button, EmptyState, Field, Hero, IconButton, Input, Modal, Money, Segmented, Select, Textarea } from "./ui/primitives.jsx";
+import { Badge, Button, EmptyState, Field, Hero, IconButton, Input, Modal, Money, MoneyInput, Segmented, Select, Textarea } from "./ui/primitives.jsx";
 
 const STATUS_TONE = { pending: "sky", partial: "warn", paid: "success" };
 const kindLabel = (kind) => PERSON_KINDS.find((k) => k.id === kind)?.label ?? "Funcionário";
@@ -536,7 +537,7 @@ function History({ bills, person, onReopen, onDelete, onPhoto, onConfirm }) {
 }
 
 function NewPaymentForm({ person, onAdd }) {
-  const [amount, setAmount] = useState(() => (person.agreedAmount ? String(person.agreedAmount).replace(".", ",") : ""));
+  const [amount, setAmount] = useState(() => moneyText(person.agreedAmount));
   const [dueDate, setDueDate] = useState(() => todayISO());
   const [description, setDescription] = useState("");
   const value = parseMoney(amount) ?? 0;
@@ -554,7 +555,7 @@ function NewPaymentForm({ person, onAdd }) {
       <p className="text-xs font-bold text-primary-dark">Novo pagamento</p>
       <div className="grid grid-cols-2 gap-2">
         <Field label="Valor (R$)">
-          <Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+          <MoneyInput value={amount} onChange={setAmount} />
         </Field>
         <Field label="Vencimento">
           <Input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
@@ -592,7 +593,7 @@ const EMPTY_PERSON = {
 function PersonFormModal({ person, open, onClose, onSave }) {
   const [form, setForm] = useState(() =>
     person
-      ? { ...EMPTY_PERSON, ...person, agreedAmount: person.agreedAmount ? String(person.agreedAmount).replace(".", ",") : "" }
+      ? { ...EMPTY_PERSON, ...person, agreedAmount: moneyText(person.agreedAmount) }
       : EMPTY_PERSON,
   );
   const update = (patch) => setForm((current) => ({ ...current, ...patch }));
@@ -684,7 +685,7 @@ function PersonFormModal({ person, open, onClose, onSave }) {
           </Field>
         </div>
         <Field label="Valor combinado (R$)" hint="Sugerido ao lançar um pagamento e usado na recorrência.">
-          <Input inputMode="decimal" value={form.agreedAmount} onChange={(event) => update({ agreedAmount: event.target.value })} placeholder="1.500,00" />
+          <MoneyInput value={form.agreedAmount} onChange={(agreedAmount) => update({ agreedAmount })} placeholder="1.500,00" />
         </Field>
 
         <div className="space-y-3 rounded-2xl bg-slate-50 p-3">
