@@ -4,7 +4,7 @@ import { CalendarDays, MessageCircle, Receipt, Users } from "lucide-react";
 export const TABS = [
   { id: "dashboard", label: "Início", shortLabel: "Início", icon: CalendarDays },
   { id: "assistant", label: "Secretário IA", shortLabel: "Secretário", icon: MessageCircle },
-  { id: "accounts", label: "Contas", shortLabel: "Contas", icon: Receipt },
+  { id: "accounts", label: "Financeiro", shortLabel: "Financeiro", icon: Receipt },
   { id: "team", label: "Pix", shortLabel: "Pix", icon: Users },
 ];
 
