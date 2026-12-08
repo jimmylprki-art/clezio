@@ -155,6 +155,12 @@ async function callProvider(provider, env, body) {
     try {
       const data = await res.json();
       code = String(data?.error?.code || data?.error?.type || data?.error?.status || "").replace(/[^\w.-]/g, "").slice(0, 40);
+      // Limite estourado: qual (por minuto/dia, pedidos/tokens) e quanto o pedido pedia.
+      const message = String(data?.error?.message || "");
+      const kind = /\((TPM|TPD|RPM|RPD|ASH|ASD)\)/.exec(message)?.[1];
+      const requested = /Requested\s+(\d+)/i.exec(message)?.[1];
+      if (kind) code += `:${kind}`;
+      if (requested) code += `:req${requested}`;
     } catch {
       /* corpo sem JSON */
     }

@@ -169,6 +169,32 @@ function fileToBase64(file) {
   })
 }
 
+export const OCR_MAX_SIDE = 1800
+
+async function shrinkForOcr(file) {
+  const type = file?.type || ''
+  if (/^image\//.test(type) && typeof createImageBitmap === 'function' && typeof document !== 'undefined') {
+    try {
+      const bitmap = await createImageBitmap(file)
+      const scale = Math.min(1, OCR_MAX_SIDE / Math.max(bitmap.width, bitmap.height))
+      if (scale < 1 || type !== 'image/jpeg' || file.size > 1_500_000) {
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(bitmap.width * scale)
+        canvas.height = Math.round(bitmap.height * scale)
+        const ctx = canvas.getContext('2d')
+        ctx.fillStyle = '#fff'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+        const url = canvas.toDataURL('image/jpeg', 0.85)
+        return { data: url.slice(url.indexOf(',') + 1), mimeType: 'image/jpeg' }
+      }
+    } catch {
+      // formato que o navegador não abre (ex.: HEIC em alguns Android): manda como veio
+    }
+  }
+  return { data: await fileToBase64(file), mimeType: type || 'image/jpeg' }
+}
+
 function parseLenientJSON(text) {
   const cleaned = text.replace(/^```(?:json)?\n?/i, '').replace(/```$/, '').trim()
   try { return JSON.parse(cleaned) } catch {
@@ -238,8 +264,9 @@ export async function extractFromImage(file) {
   if (!isAiEnabled) {
     throw new Error('OCR indisponível: nenhuma chave de IA configurada. Digite o valor e vencimento manualmente.')
   }
-  const data = await fileToBase64(file)
-  const mimeType = file.type || 'image/jpeg'
+  // Foto do celular (12 a 48 MP) vira JPEG de até 1800px: lê igual, gasta
+  // bem menos da cota por minuto da IA e sobe mais rápido no 4G.
+  const { data, mimeType } = await shrinkForOcr(file)
 
   let rateLimited = false
   if (usesProxy) {

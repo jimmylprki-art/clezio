@@ -1,3 +1,4 @@
+import { maskMoney } from "../../lib/moneyMask.js";
 import { useEffect } from "react";
 import { X } from "lucide-react";
 import { cx } from "../../lib/cx.js";
@@ -234,6 +235,21 @@ const CONTROL =
 
 export function Input({ className, ...rest }) {
   return <input className={cx(CONTROL, className)} {...rest} />;
+}
+
+/** Valor em R$: só números, os dois últimos são centavos (ver lib/moneyMask.js). */
+export function MoneyInput({ value, onChange, placeholder = "0,00", ...rest }) {
+  return (
+    <Input
+      inputMode="numeric"
+      enterKeyHint="done"
+      autoComplete="off"
+      value={value}
+      placeholder={placeholder}
+      onChange={(event) => onChange(maskMoney(event.target.value))}
+      {...rest}
+    />
+  );
 }
 
 export function Select({ className, children, ...rest }) {

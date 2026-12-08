@@ -1,3 +1,4 @@
+import { moneyText } from "../lib/moneyMask.js";
 import { useEffect, useRef, useState } from "react";
 import {
   Bot,
@@ -21,7 +22,7 @@ import { contextAsText } from "../lib/context.js";
 import { parseMarkdown } from "../lib/miniMarkdown.js";
 import { localAnswer, parseEntry } from "../lib/localAdvisor.js";
 import { useFinance } from "../state/financeContext.js";
-import { Badge, Button, Card, Field, IconButton, Input, Money, Select, Textarea } from "./ui/primitives.jsx";
+import { Badge, Button, Card, Field, IconButton, Input, Money, MoneyInput, Select, Textarea } from "./ui/primitives.jsx";
 import { agendaItems } from "../lib/agenda.js";
 import { cleanBarcode } from "../lib/due.js";
 import { PaymentModal } from "./Bills.jsx";
@@ -575,12 +576,9 @@ function DraftCard({ draft, cards, imageName, onChange, onConfirm, onDiscard }) 
         </Field>
 
         <Field label="Valor (R$)">
-          <Input
-            inputMode="decimal"
-            value={draft.amountText ?? String(draft.amount ?? "").replace(".", ",")}
-            onChange={(event) =>
-              update({ amountText: event.target.value, amount: parseMoney(event.target.value) ?? 0 })
-            }
+          <MoneyInput
+            value={draft.amountText ?? moneyText(draft.amount)}
+            onChange={(amountText) => update({ amountText, amount: parseMoney(amountText) ?? 0 })}
           />
         </Field>
 
