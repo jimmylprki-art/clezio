@@ -196,8 +196,9 @@ export async function saveRemote(uid, state) {
   try {
     await api.setDoc(
       api.doc(db, USERS_COLLECTION, uid, STATE_DOC, STATE_ID),
+      // Sem merge: o documento inteiro é substituído. Com merge o Firestore
+      // juntava os mapas (categorias, metas, campos) e o que foi apagado voltava.
       { state, updatedAt: api.serverTimestamp(), savedAt: new Date().toISOString() },
-      { merge: true },
     );
     return true;
   } catch (error) {

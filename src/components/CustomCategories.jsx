@@ -270,7 +270,10 @@ function ItemModal({ category, onClose }) {
     if (!(totalAmount > 0)) return setError("Preencha o valor.");
     const input = { creditor: form.creditor.trim(), totalAmount, dueDate: form.dueDate, notes: form.notes.trim(), extra };
     const dup = findDuplicateBill(category.direction === "receive" ? receivables : bills, input);
-    if (dup) return setError(`${duplicateMessage(dup)} Não lancei de novo.`);
+    if (dup) {
+      const text = duplicateMessage(dup).replace("Já existe um boleto igual", "Já existe um lançamento igual");
+      return setError(`${text} Não lancei de novo.`);
+    }
     actions.addCustomItem(category.id, input);
     onClose();
   };
