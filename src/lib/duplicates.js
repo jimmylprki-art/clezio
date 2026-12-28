@@ -21,7 +21,7 @@ export function barcodeKey(value) {
   return d.length >= 20 ? d : "";
 }
 
-const normName = (value) =>
+export const normName = (value) =>
   String(value ?? "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -36,7 +36,7 @@ const NOISE = new Set([
   "comercio", "distribuidora", "distribuicao", "brasil", "the",
 ]);
 
-const nameTokens = (value) => normName(value).split(" ").filter((t) => t.length >= 3 && !NOISE.has(t) && !/^\d+$/.test(t));
+export const nameTokens = (value) => normName(value).split(" ").filter((t) => t.length >= 3 && !NOISE.has(t) && !/^\d+$/.test(t));
 
 /** Mesmo credor escrito de jeitos diferentes: igual, um contém o outro, ou dividem uma palavra que identifica. */
 export function sameCreditor(a, b) {

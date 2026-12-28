@@ -490,10 +490,18 @@ function RingCard({ snapshot, bills }) {
 /** Agenda: faixa da semana + contas em aberto em ordem de urgência. */
 function Agenda({ bills, onNavigate }) {
   const [day, setDay] = useState(null);
+  const [showOverdue, setShowOverdue] = useState(false);
   const strip = weekStrip(bills);
   const all = agendaItems(bills);
-  const items = (day ? all.filter((item) => item.bill.dueDate === day) : all).slice(0, 6);
-  const label = (item) => (item.tone === "overdue" ? "atraso" : item.days === 0 ? "hoje" : item.days === 1 ? "amanhã" : dueLabel(item.bill.dueDate).replace(/^vence /, ""));
+  // Muitas vencidas empurravam o resto da tela: viram uma linha só, que abre ao tocar.
+  const overdue = all.filter((item) => item.tone === "overdue");
+  const grouped = !day && overdue.length > 1;
+  const upcoming = grouped ? all.filter((item) => item.tone !== "overdue") : all;
+  const items = day
+    ? all.filter((item) => item.bill.dueDate === day).slice(0, 6)
+    : [...(grouped && showOverdue ? overdue : []), ...upcoming.slice(0, 5)];
+  const hidden = day ? 0 : upcoming.length - Math.min(upcoming.length, 5);
+  const label = (item) => (item.tone === "overdue" ? `há ${-item.days} d` : item.days === 0 ? "hoje" : item.days === 1 ? "amanhã" : dueLabel(item.bill.dueDate).replace(/^vence /, ""));
 
   return (
     <section>
@@ -526,7 +534,23 @@ function Agenda({ bills, onNavigate }) {
         })}
       </div>
 
-      {items.length === 0 ? (
+      {grouped ? (
+        <button
+          type="button"
+          aria-expanded={showOverdue}
+          onClick={() => setShowOverdue((open) => !open)}
+          className="mb-2 flex w-full items-center gap-3 rounded-2xl bg-red-50 px-3 py-3 text-left ring-1 ring-red-200"
+        >
+          <span className="grid h-9 min-w-9 shrink-0 place-items-center rounded-full bg-red-600 px-2 text-sm font-bold text-white">{overdue.length}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold text-red-800">Contas vencidas</span>
+            <span className="block text-xs text-red-700">{showOverdue ? "Toque para esconder" : `A mais antiga está há ${-overdue[0].days} dia(s)`}</span>
+          </span>
+          <Money value={overdue.reduce((sum, item) => sum + item.remaining, 0)} className="shrink-0 text-sm font-bold text-red-800" />
+        </button>
+      ) : null}
+
+      {items.length === 0 && grouped ? null : items.length === 0 ? (
         <EmptyState
           icon={CalendarDays}
           title={day ? "Nada vence nesse dia" : "Nenhuma conta em aberto"}
@@ -561,10 +585,10 @@ function Agenda({ bills, onNavigate }) {
               </li>
             );
           })}
-          {!day && all.length > items.length ? (
+          {hidden > 0 ? (
             <li className="pl-17 text-xs font-semibold text-primary">
               <button type="button" onClick={() => onNavigate("bills")}>
-                + {all.length - items.length} outra(s) conta(s)
+                + {hidden} outra(s) conta(s)
               </button>
             </li>
           ) : null}

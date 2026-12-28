@@ -26,6 +26,7 @@ import { parseMarkdown } from "../lib/miniMarkdown.js";
 import { localAnswer, parseEntry } from "../lib/localAdvisor.js";
 import { useFinance } from "../state/financeContext.js";
 import { Badge, Button, Card, Field, IconButton, Input, Money, MoneyInput, Select, Textarea } from "./ui/primitives.jsx";
+import { lastCategoryFor } from "../lib/supplierMemory.js";
 import { agendaItems } from "../lib/agenda.js";
 import { cleanBarcode } from "../lib/due.js";
 import { PaymentModal } from "./Bills.jsx";
@@ -142,14 +143,15 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
 
     try {
       const parsed = await extractFromImage(file, { onWait: setWaiting });
+      const known = (parsed.kind ?? "bill") === "bill" ? lastCategoryFor(state.bills, parsed.creditor, categoryTree) : null;
       setDraft({
         kind: parsed.kind ?? "bill",
         description: parsed.description ?? "",
         creditor: parsed.creditor ?? "",
         amount: Number(parsed.amount) || 0,
         dueDate: parsed.dueDate ?? todayISO(),
-        category: parsed.category ?? "Despesas Extras",
-        subcategory: parsed.subcategory ?? "Outros",
+        category: known?.category ?? parsed.category ?? "Despesas Extras",
+        subcategory: known?.subcategory ?? parsed.subcategory ?? "Outros",
         confidence: Number.isFinite(Number(parsed.confidence)) ? Number(parsed.confidence) : 0.5,
         notes: parsed.notes ?? "",
         barcode: String(parsed.barcode ?? "").replace(/\D/g, ""),
@@ -157,7 +159,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
       });
       push({
         role: "assistant",
-        text: `Li o documento${Number(parsed.confidence) > 0 ? ` (confiança ${Math.round(Number(parsed.confidence) * 100)}%)` : ""}. Confira os campos antes de salvar — OCR erra em valor e vencimento.`,
+        text: `Li o documento${Number(parsed.confidence) > 0 ? ` (confiança ${Math.round(Number(parsed.confidence) * 100)}%)` : ""}. ${known ? `Usei a categoria do último boleto deste fornecedor: ${known.category}. ` : ""}Confira os campos antes de salvar — OCR erra em valor e vencimento.`,
       });
     } catch (error) {
       push({ role: "assistant", text: error.message, isError: true });
