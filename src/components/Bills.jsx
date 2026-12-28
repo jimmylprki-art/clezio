@@ -13,6 +13,7 @@ import {
   Plus,
   Receipt,
   RotateCcw,
+  Search,
   Trash2,
   Wallet,
 } from "lucide-react";
@@ -30,6 +31,7 @@ import { isTeamBill } from "../lib/team.js";
 import { DUE_CARD, DUE_TEXT, barcodeLooksValid, cleanBarcode, dueTone, formatBarcode } from "../lib/due.js";
 import { compressImage, getReceipt, uploadReceipt } from "../lib/receipts.js";
 import { duplicateMessage, findDuplicateBill } from "../lib/duplicates.js";
+import { knownBanks, lastCategoryFor, searchBills } from "../lib/supplierMemory.js";
 import { moneyText } from "../lib/moneyMask.js";
 import { NEEDS_CONFIRM, checkReceipt, photoKey, receiptUsedBy } from "../lib/receiptCheck.js";
 import { barcodeIsValid } from "../lib/barcodeCheck.js";
@@ -71,7 +73,8 @@ const matchesFilter = (bill, filter) => {
 const STATUS_TONE = { pending: "sky", partial: "warn", paid: "success" };
 
 export default function Bills({ openNew = false }) {
-  const { snapshot, actions, activeMonth } = useFinance();
+  const { snapshot, bills: allBills, actions, activeMonth } = useFinance();
+  const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("open");
   const [hideTeam, setHideTeam] = useState(false);
   // "Ocultar Equipe" vale para os outros filtros; o filtro Equipe sempre mostra a equipe.
@@ -84,9 +87,13 @@ export default function Bills({ openNew = false }) {
   const [creating, setCreating] = useState(() => Boolean(openNew));
   const [saved, setSaved] = useState(null);
 
+  const searching = Boolean(query.trim());
   const bills = useMemo(
-    () => (filter === "team" ? snapshot.bills : visible).filter((bill) => matchesFilter(bill, filter)),
-    [filter, snapshot.bills, visible],
+    () =>
+      searching
+        ? searchBills(allBills, query)
+        : (filter === "team" ? snapshot.bills : visible).filter((bill) => matchesFilter(bill, filter)),
+    [allBills, filter, query, searching, snapshot.bills, visible],
   );
   const teamCount = snapshot.bills.filter(isTeamBill).length;
 
@@ -113,14 +120,32 @@ export default function Bills({ openNew = false }) {
         ) : null}
       </Hero>
 
-      <Segmented
-        value={filter}
-        onChange={setFilter}
-        options={FILTERS.map((option) => ({
-          ...option,
-          count: pool(option.id).filter((bill) => matchesFilter(bill, option.id)).length,
-        }))}
-      />
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+        <Input
+          type="search"
+          aria-label="Buscar boleto"
+          className="pl-10"
+          value={query}
+          placeholder="Buscar nome, valor ou data"
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </div>
+
+      {searching ? (
+        <p className="px-1 text-xs font-semibold text-slate-500">
+          {bills.length === 1 ? "1 boleto encontrado" : `${bills.length} boletos encontrados`} em todos os meses, pagos e em aberto.
+        </p>
+      ) : (
+        <Segmented
+          value={filter}
+          onChange={setFilter}
+          options={FILTERS.map((option) => ({
+            ...option,
+            count: pool(option.id).filter((bill) => matchesFilter(bill, option.id)).length,
+          }))}
+        />
+      )}
 
       {saved ? (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
@@ -136,7 +161,7 @@ export default function Bills({ openNew = false }) {
         </div>
       ) : null}
 
-      {teamCount > 0 && filter !== "team" ? (
+      {!searching && teamCount > 0 && filter !== "team" ? (
         <label className="flex items-center gap-2 px-1 text-xs font-semibold text-slate-500">
           <input type="checkbox" className="size-4 accent-primary" checked={hideTeam} onChange={(event) => setHideTeam(event.target.checked)} />
           Ocultar pagamentos do Pix ({teamCount})
@@ -146,8 +171,8 @@ export default function Bills({ openNew = false }) {
       {bills.length === 0 ? (
         <EmptyState
           icon={Wallet}
-          title="Nenhum boleto neste filtro"
-          description="Adicione um boleto ou mude o mês no topo para ver outro período."
+          title={searching ? "Nada encontrado" : "Nenhum boleto neste filtro"}
+          description={searching ? "Tente só uma parte do nome, o valor (801,58) ou o vencimento (07/12)." : "Adicione um boleto ou mude o mês no topo para ver outro período."}
           action={
             <Button size="sm" variant="secondary" onClick={() => setCreating(true)}>
               <Plus className="size-4" /> Novo boleto
@@ -213,7 +238,7 @@ export function ReceiptChips({ bill }) {
           onClick={() => setOpen(payment.receiptId)}
           className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
         >
-          <Receipt className="size-3" /> Comprovante {payment.date ? payment.date.slice(8, 10) + "/" + payment.date.slice(5, 7) : ""} · {brl(payment.amount)}
+          <Receipt className="size-3" /> Comprovante {payment.date ? payment.date.slice(8, 10) + "/" + payment.date.slice(5, 7) : ""} · {brl(payment.amount)}{payment.paidWith ? ` · ${payment.paidWith}` : ""}
         </button>
       ))}
       <ReceiptViewer key={open ?? "none"} receiptId={open} onClose={() => setOpen(null)} />
@@ -418,6 +443,7 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
   // Leitura do valor no comprovante: null (sem foto), { reading: true } ou { amount, failed }.
   const [receipt, setReceipt] = useState(null);
   const [manualOk, setManualOk] = useState(false);
+  const [paidWith, setPaidWith] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const fileRef = useRef(null);
@@ -425,6 +451,7 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
 
   if (!bill) return null;
 
+  const banks = knownBanks([...bills, ...receivables, ...cards]);
   const remaining = billRemaining(bill);
   const parsed = round2(parseMoney(value) ?? 0);
   const willSettle = parsed >= remaining - 0.005;
@@ -491,7 +518,7 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
     try {
       const receiptId = await uploadReceipt(photo);
       const pay = isCard ? actions.payCard : receiving ? actions.receivePayment : actions.payBill;
-      pay(bill.id, parsed, { receiptId, receiptKey: key, receiptAmount: verdict?.amount ?? null });
+      pay(bill.id, parsed, { receiptId, receiptKey: key, paidWith: paidWith.trim(), receiptAmount: verdict?.amount ?? null });
       onClose();
     } catch (err) {
       setError(err?.message || "Não consegui enviar o comprovante.");
@@ -554,6 +581,22 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
             </p>
           )}
         </div>
+
+        <Field
+          label={receiving ? "Recebi em (banco ou conta)" : "Paguei por (banco ou conta)"}
+          hint="Opcional. Depois é só buscar pelo nome do banco para achar o comprovante."
+        >
+          <Input value={paidWith} maxLength={40} placeholder="Ex.: Sicredi" onChange={(event) => setPaidWith(event.target.value)} />
+        </Field>
+        {banks.length ? (
+          <div className="-mt-2 flex flex-wrap gap-1.5">
+            {banks.map((bank) => (
+              <Button key={bank} type="button" size="sm" variant={bank === paidWith ? "primary" : "subtle"} onClick={() => setPaidWith(bank)}>
+                {bank}
+              </Button>
+            ))}
+          </div>
+        ) : null}
 
         <div className={`rounded-2xl p-3 ${photo ? "bg-emerald-50 ring-1 ring-emerald-200" : "bg-amber-50 ring-1 ring-amber-200"}`}>
           <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
@@ -676,6 +719,7 @@ function ReceiptVerdict({ receipt, usedBy, creditor, verdict, typed, manualOk, o
 }
 
 function NewBillModal({ open, onClose, onSaved }) {
+  const [pickedCategory, setPickedCategory] = useState(false);
   const { actions, bills, categoryTree: categories, customCategories } = useFinance();
   const [dupError, setDupError] = useState("");
   const [form, setForm] = useState({
@@ -718,6 +762,7 @@ function NewBillModal({ open, onClose, onSaved }) {
     }
     actions.addBill(input);
     onSaved?.(input);
+    setPickedCategory(false);
     setForm({
       creditor: "",
       category: "Moradia",
@@ -754,6 +799,11 @@ function NewBillModal({ open, onClose, onSaved }) {
             value={form.creditor}
             placeholder="Celesc — Energia"
             onChange={(event) => update({ creditor: event.target.value })}
+            onBlur={() => {
+              // Fornecedor conhecido: já entra na categoria da última vez, se a pessoa não escolheu outra.
+              const known = pickedCategory ? null : lastCategoryFor(bills, form.creditor, categories);
+              if (known) update(known);
+            }}
           />
         </Field>
 
@@ -762,6 +812,7 @@ function NewBillModal({ open, onClose, onSaved }) {
             value={form.category}
             onChange={(event) => {
               const category = event.target.value;
+              setPickedCategory(true);
               update({ category, subcategory: categories[category]?.[0] ?? "Outros" });
             }}
           >
@@ -772,7 +823,7 @@ function NewBillModal({ open, onClose, onSaved }) {
         </Field>
 
         <Field label="Subcategoria">
-          <Select value={form.subcategory} onChange={(event) => update({ subcategory: event.target.value })}>
+          <Select value={form.subcategory} onChange={(event) => { setPickedCategory(true); update({ subcategory: event.target.value }); }}>
             {(categories[form.category] ?? ["Outros"]).map((subcategory) => (
               <option key={subcategory}>{subcategory}</option>
             ))}
