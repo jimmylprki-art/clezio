@@ -1,11 +1,9 @@
-import { useState } from "react";
-import { ChevronLeft, ChevronRight, CloudOff, Cloud, Eye, EyeOff, Settings, Wallet } from "lucide-react";
+import { ChevronLeft, ChevronRight, CloudOff, Cloud, Eye, EyeOff, Menu, Settings } from "lucide-react";
 import { addMonthsToKey, currentMonthKey, monthLabel } from "../lib/format.js";
 import { cx } from "../lib/cx.js";
 import { MONTH_TABS, TABS } from "../lib/tabs.js";
 import { useFinance } from "../state/financeContext.js";
 import { IconButton } from "./ui/primitives.jsx";
-import Preferences from "./Preferences.jsx";
 
 function MonthSwitcher() {
   const { activeMonth, actions } = useFinance();
@@ -67,30 +65,30 @@ function SyncBadge() {
   );
 }
 
-export default function AppShell({ tab, onTabChange, children }) {
+export default function AppShell({ tab, onTabChange, onMenu, onPreferences, children }) {
   const { settings, actions, alerts } = useFinance();
-  const [prefsOpen, setPrefsOpen] = useState(false);
+  const tabs = TABS.filter((item) => !(settings.hiddenParts ?? []).includes(item.id));
   const showMonth = MONTH_TABS.has(tab);
 
   return (
-    <div className={cx("min-h-dvh bg-surface", settings.privacyMode && "privacy-on")}>
+    <div className={cx("min-h-dvh bg-surface", settings.privacyMode && "privacy-on", settings.bigText && "big-text")}>
       <header className="sticky top-0 z-30 border-b border-primary/5 bg-surface/95 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-4 py-2.5 sm:gap-3 sm:py-3">
           <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-10 place-items-center rounded-2xl bg-primary text-white shadow-sm">
-                <Wallet className="size-5" aria-hidden />
-              </span>
-              <div className="leading-tight">
-                <p className="text-base font-extrabold tracking-tight text-primary-dark">Clézio</p>
-                <p className="text-[11px] font-medium text-slate-500 first-letter:uppercase">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <IconButton label="Abrir menu" onClick={onMenu} className="shrink-0 bg-primary text-white shadow-sm hover:bg-primary-bright hover:text-white">
+                <Menu className="size-5" />
+              </IconButton>
+              <div className="min-w-0 leading-tight">
+                <p className="truncate text-base font-extrabold tracking-tight text-primary-dark">{settings.appName || "Clézio"}</p>
+                <p className="truncate text-[11px] font-medium text-slate-500 first-letter:uppercase">
                   {new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
                 </p>
               </div>
               <SyncBadge />
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               {alerts.length > 0 ? (
                 <span
                   title={`${alerts.length} conta(s) vencendo ou em atraso`}
@@ -106,7 +104,7 @@ export default function AppShell({ tab, onTabChange, children }) {
               >
                 {settings.privacyMode ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
               </IconButton>
-              <IconButton label="Preferências" onClick={() => setPrefsOpen(true)}>
+              <IconButton label="Preferências" onClick={onPreferences}>
                 <Settings className="size-5" />
               </IconButton>
             </div>
@@ -121,9 +119,9 @@ export default function AppShell({ tab, onTabChange, children }) {
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-primary/5 bg-white/95 pt-2 backdrop-blur-md">
         <div
           className="mx-auto grid w-full max-w-xl px-2"
-          style={{ gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))` }}
+          style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
         >
-          {TABS.map(({ id, shortLabel, icon: Icon }) => {
+          {tabs.map(({ id, shortLabel, icon: Icon }) => {
             const active = id === tab;
             return (
               <button
@@ -151,7 +149,6 @@ export default function AppShell({ tab, onTabChange, children }) {
         </div>
       </nav>
 
-      <Preferences open={prefsOpen} onClose={() => setPrefsOpen(false)} />
     </div>
   );
 }

@@ -2,7 +2,7 @@
 export const HOME_SECTIONS = [
   { id: "brief", label: "Recado do Secretário" },
   { id: "ring", label: "Anel do mês (pago, vencido, a pagar)" },
-  { id: "agenda", label: "Agenda de vencimentos" },
+  { id: "agenda", label: "Agenda (contas e compromissos)" },
   { id: "quick", label: "Atalhos (novo boleto, falar gasto, foto)" },
   { id: "thermometer", label: "Termômetro 50/30/20" },
   { id: "canBuy", label: "Posso comprar?" },

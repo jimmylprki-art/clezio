@@ -1,12 +1,15 @@
-import { useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, FolderPlus, Pencil, Plus, Trash2, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { ArrowDownLeft, ArrowUpRight, FileImage, FolderPlus, Pencil, Plus, Trash2, X } from "lucide-react";
 import { DIRECTIONS, FIELD_TYPES, MAX_FIELDS, categoryNameError, formatFieldValue } from "../lib/customCategories.js";
 import { duplicateMessage, findDuplicateBill } from "../lib/duplicates.js";
 import { DUE_CARD, DUE_TEXT, dueTone } from "../lib/due.js";
 import { billRemaining, isBillSettled } from "../lib/finance.js";
 import { brl, parseMoney, round2, toISODay, uid } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
-import { PaymentModal } from "./Bills.jsx";
+import { PaymentModal, PhotoButton } from "./Bills.jsx";
+import SubcategoryManager from "./SubcategoryManager.jsx";
+import { IMAGE_OR_PDF, isPdf, readPdf } from "../lib/pdf.js";
+import { compressImage, uploadReceipt } from "../lib/receipts.js";
 import {
   Badge,
   Button,
@@ -33,6 +36,7 @@ const dueLabel = (iso, now = new Date()) => {
 export default function CustomCategories() {
   const { customCategories, bills, receivables, categoryTree, actions } = useFinance();
   const [editing, setEditing] = useState(null); // null | "new" | categoria
+  const [subs, setSubs] = useState(false);
 
   const itemsOf = (category) =>
     (category.direction === "receive" ? receivables : bills).filter((item) => item.customCategoryId === category.id);
@@ -48,6 +52,10 @@ export default function CustomCategories() {
           <FolderPlus className="size-4" /> Nova categoria
         </Button>
       </div>
+      <Button size="sm" variant="ghost" className="mb-3" onClick={() => setSubs(true)}>
+        <Pencil className="size-3.5" /> Editar subcategorias
+      </Button>
+      {subs ? <SubcategoryManager onClose={() => setSubs(false)} /> : null}
 
       {customCategories.length === 0 ? (
         <EmptyState
@@ -218,6 +226,7 @@ function ItemRow({ item, category, onPay, onRemove }) {
         </dl>
       ) : null}
       {item.notes ? <p className="mt-1 text-[11px] text-slate-500">{item.notes}</p> : null}
+      {item.photoId ? <PhotoButton photoId={item.photoId} /> : null}
 
       <div className="mt-2 flex items-center justify-between gap-2">
         {settled ? (
@@ -253,6 +262,21 @@ function ItemModal({ category, onClose }) {
   const [form, setForm] = useState({ creditor: "", amount: "", dueDate: toISODay(), notes: "" });
   const [extra, setExtra] = useState({});
   const [error, setError] = useState("");
+  const [photo, setPhoto] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef(null);
+
+  const pick = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setError("");
+    try {
+      setPhoto(await compressImage(isPdf(file) ? (await readPdf(file, 1600)).file : file));
+    } catch (err) {
+      setError(err?.message || "Não consegui abrir a imagem.");
+    }
+  };
 
   const update = (patch) => {
     setError("");
@@ -263,8 +287,9 @@ function ItemModal({ category, onClose }) {
     setExtra((current) => ({ ...current, [id]: value }));
   };
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event?.preventDefault?.();
+    if (busy) return;
     const totalAmount = round2(parseMoney(form.amount) ?? 0);
     if (!form.creditor.trim()) return setError(`Preencha "${direction.person}".`);
     if (!(totalAmount > 0)) return setError("Preencha o valor.");
@@ -274,7 +299,17 @@ function ItemModal({ category, onClose }) {
       const text = duplicateMessage(dup).replace("Já existe um boleto igual", "Já existe um lançamento igual");
       return setError(`${text} Não lancei de novo.`);
     }
-    actions.addCustomItem(category.id, input);
+    let photoId = null;
+    if (photo) {
+      setBusy(true);
+      try {
+        photoId = await uploadReceipt(photo);
+      } catch (err) {
+        setBusy(false);
+        return setError(err?.message || "Não consegui guardar a foto.");
+      }
+    }
+    actions.addCustomItem(category.id, { ...input, photoId });
     onClose();
   };
 
@@ -289,8 +324,8 @@ function ItemModal({ category, onClose }) {
           <Button variant="ghost" onClick={onClose}>
             Cancelar
           </Button>
-          <Button onClick={submit}>
-            <Plus className="size-4" /> Lançar
+          <Button onClick={submit} disabled={busy}>
+            <Plus className="size-4" /> {busy ? "Enviando…" : "Lançar"}
           </Button>
         </>
       }
@@ -313,6 +348,13 @@ function ItemModal({ category, onClose }) {
         <Field label="Observações" className="sm:col-span-2">
           <Textarea value={form.notes} onChange={(event) => update({ notes: event.target.value })} placeholder="Opcional" />
         </Field>
+        <div className="flex items-center gap-3 sm:col-span-2">
+          <input ref={fileRef} type="file" accept={IMAGE_OR_PDF} className="hidden" onChange={pick} />
+          {photo ? <img src={photo} alt="Foto anexada" className="size-14 rounded-xl object-cover ring-1 ring-primary/10" /> : null}
+          <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()}>
+            <FileImage className="size-4" /> {photo ? "Trocar foto" : "Anexar foto (nota ou recibo)"}
+          </Button>
+        </div>
         {error ? (
           <p role="alert" className="rounded-2xl bg-red-50 p-3 text-xs font-semibold text-red-700 ring-1 ring-red-200 sm:col-span-2">
             {error}

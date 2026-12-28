@@ -23,7 +23,13 @@ import { brl, parseMoney, todayISO, uid } from "../lib/format.js";
 import { extractFromImage, isAiEnabled, askSecretary, providerLabel } from "../lib/ai.js";
 import { contextAsText } from "../lib/context.js";
 import { parseMarkdown } from "../lib/miniMarkdown.js";
-import { localAnswer, parseEntry } from "../lib/localAdvisor.js";
+import { localAnswer } from "../lib/localAdvisor.js";
+import { entryFromText, isEntryText } from "../lib/voiceEntry.js";
+import { parseEvent } from "../lib/events.js";
+import { ONE_INSTALLMENT, installmentBills, resolveDates } from "../lib/installments.js";
+import { IMAGE_OR_PDF, isPdf, readPdf } from "../lib/pdf.js";
+import EventModal from "./EventModal.jsx";
+import InstallmentsField from "./InstallmentsField.jsx";
 import { useFinance } from "../state/financeContext.js";
 import { Badge, Button, Card, Field, IconButton, Input, Money, MoneyInput, Select, Textarea } from "./ui/primitives.jsx";
 import { lastCategoryFor } from "../lib/supplierMemory.js";
@@ -32,14 +38,12 @@ import { cleanBarcode } from "../lib/due.js";
 import { PaymentModal } from "./Bills.jsx";
 import { duplicateMessage, findDuplicateBill, findDuplicateExpense } from "../lib/duplicates.js";
 
-const GREETING = isAiEnabled
-  ? "Oi, sou o Clézio. Fale ou digite um gasto, mande a foto de um boleto que eu leio os campos, ou pergunte sobre o seu mês."
-  : "Oi, sou o Clézio em modo local. Digite um gasto (“gastei 42,90 no mercado no nubank”) ou pergunte sobre o seu mês — respondo com os seus próprios números, sem internet.";
+const greetingFor = (name) => isAiEnabled
+  ? `Oi, sou o ${name}. Fale ou digite um gasto, mande a foto de um boleto que eu leio os campos, ou pergunte sobre o seu mês.`
+  : `Oi, sou o ${name} em modo local. Digite um gasto (“gastei 42,90 no mercado no nubank”) ou pergunte sobre o seu mês — respondo com os seus próprios números, sem internet.`;
 
 // No iPhone, `capture` abre só a câmera; sem ele o sistema oferece câmera, fotos e arquivos.
 const IS_IOS = typeof navigator !== "undefined" && /iPhone|iPad|iPod/i.test(navigator.userAgent);
-
-const ENTRY_HINT = /gastei|paguei|comprei|recebi|boleto|conta|fatura|vencimento|custou/i;
 
 /**
  * Perguntas já consumidas, por id. Vive no módulo porque o StrictMode monta e
@@ -50,15 +54,17 @@ const consumedAsks = new Set();
 
 export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = false }) {
   const { state, cards, snapshot, buckets, categoryTree, customCategories, actions } = useFinance();
-  const [messages, setMessages] = useState([{ id: "greeting", role: "assistant", text: GREETING }]);
+  const [messages, setMessages] = useState([{ id: "greeting", role: "assistant", text: greetingFor(state.settings.appName || "Clézio") }]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(0);
+  const [eventDraft, setEventDraft] = useState(null);
   const [draft, setDraft] = useState(null);
   const [imageName, setImageName] = useState(null);
 
   const fileRef = useRef(null);
   const galleryRef = useRef(null);
+  const draftRef = useRef(null);
   const bottomRef = useRef(null);
   const sendRef = useRef(null);
 
@@ -74,6 +80,29 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
 
     push({ role: "user", text });
     setInput("");
+    // Compromisso e lançamento viram ficha para conferir, com ou sem IA: a IA só conversa, não salva.
+    const event = promptId ? null : parseEvent(text);
+    if (event) {
+      setEventDraft(event);
+      return;
+    }
+    if (!promptId && isEntryText(text)) {
+      const parsed = entryFromText(text, { cards, customCategories, categoryTree });
+      const spoken = customCategories.some((cat) => cat.name === parsed.category);
+      const known = parsed.kind === "bill" && !spoken ? lastCategoryFor(state.bills, parsed.creditor ?? parsed.description, categoryTree) : null;
+      setImageName(null);
+      setDraft({
+        ...parsed,
+        ...(known ?? {}),
+        description: parsed.description || "Novo lançamento",
+        creditor: parsed.creditor ?? parsed.description,
+        dueDate: parsed.dueDate ?? todayISO(),
+        cardId: cards.find((card) => card.name === parsed.cardName)?.id ?? "",
+      });
+      push({ role: "assistant", text: "Entendi como lançamento. Confira a ficha abaixo e toque em Salvar: antes disso nada é lançado." });
+      return;
+    }
+
     setBusy(true);
 
     try {
@@ -89,18 +118,6 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         push({
           role: "assistant",
           text: localAnswer({ promptId, message: text, snapshot, buckets, state }),
-        });
-      } else if (ENTRY_HINT.test(text)) {
-        const parsed = parseEntry(text, { cards });
-        setDraft({
-          ...parsed,
-          description: parsed.description || "Novo lançamento",
-          dueDate: parsed.dueDate ?? todayISO(),
-          cardId: cards.find((card) => card.name === parsed.cardName)?.id ?? "",
-        });
-        push({
-          role: "assistant",
-          text: "Entendi como lançamento. Confira os campos abaixo antes de eu salvar.",
         });
       } else {
         push({ role: "assistant", text: localAnswer({ message: text, snapshot, buckets, state }) });
@@ -131,17 +148,25 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, busy, draft]);
+  }, [messages, busy]);
+
+  const drafting = Boolean(draft);
+  useEffect(() => {
+    if (drafting) draftRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [drafting]);
 
   /* ---------------------------------------------------------------- foto */
 
-  const processImageFile = async (file) => {
-    if (!file) return;
-    setImageName(file.name);
-    push({ role: "user", text: `📷 ${file.name}` });
+  const processImageFile = async (picked) => {
+    if (!picked) return;
+    setImageName(picked.name);
+    push({ role: "user", text: `📷 ${picked.name}` });
     setBusy(true);
 
     try {
+      // PDF: lê a imagem da 1ª página; o código de barras do texto é exato e vale mais que o da foto.
+      const pdf = isPdf(picked) ? await readPdf(picked) : null;
+      const file = pdf?.file ?? picked;
       const parsed = await extractFromImage(file, { onWait: setWaiting });
       const known = (parsed.kind ?? "bill") === "bill" ? lastCategoryFor(state.bills, parsed.creditor, categoryTree) : null;
       setDraft({
@@ -154,7 +179,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         subcategory: known?.subcategory ?? parsed.subcategory ?? "Outros",
         confidence: Number.isFinite(Number(parsed.confidence)) ? Number(parsed.confidence) : 0.5,
         notes: parsed.notes ?? "",
-        barcode: String(parsed.barcode ?? "").replace(/\D/g, ""),
+        barcode: pdf?.barcode || String(parsed.barcode ?? "").replace(/\D/g, ""),
         cardId: "",
       });
       push({
@@ -219,14 +244,27 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         barcode: draft.barcode || "",
       };
       const dup = findDuplicateBill(state.bills, input);
+      if (dup && !dup.bill.barcode && input.barcode && barcodeIsValid(input.barcode)) {
+        // Parcela ou conta lançada sem código: a foto completa o cadastro em vez de repetir.
+        actions.updateBill(dup.bill.id, { barcode: input.barcode });
+        push({ role: "assistant", text: `${dup.bill.creditor}, ${brl(dup.bill.totalAmount)}, já estava cadastrado. Guardei o código de barras nele.` });
+        setDraft(null);
+        setImageName(null);
+        return;
+      }
       if (dup) {
         push({ role: "assistant", text: `${duplicateMessage(dup)} Não cadastrei de novo.`, isError: true });
         setDraft(null);
         setImageName(null);
         return;
       }
-      actions.addBill(input);
-      push({ role: "assistant", text: `Boleto salvo: ${draft.creditor || draft.description}, ${brl(draft.amount)}, vence em ${draft.dueDate}. O alarme já está armado.` });
+      const parts = installmentBills(input, resolveDates(draft.installments ?? ONE_INSTALLMENT, input.dueDate));
+      actions.addBills(parts);
+      const when = input.dueDate.split("-").reverse().join("/");
+      push({
+        role: "assistant",
+        text: `Boleto salvo: ${input.creditor}, ${brl(draft.amount)}${parts.length > 1 ? `, em ${parts.length} parcelas; a primeira vence em ${when}` : `, vence em ${when}`}. O alarme já está armado.`,
+      });
     } else {
       const expense = {
         description: draft.description || "Lançamento",
@@ -309,6 +347,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         <div ref={bottomRef} className="scroll-mb-56" />
       </div>
 
+      <div ref={draftRef} className="scroll-mt-20" />
       {draft ? (
         <DraftCard
           draft={draft}
@@ -324,7 +363,18 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         />
       ) : null}
 
-      <div className="sticky bottom-28 z-10 rounded-[1.75rem] bg-white p-1.5 shadow-[0_10px_40px_-24px_rgba(15,23,42,0.6)] ring-1 ring-primary/10">
+      {eventDraft ? (
+        <EventModal
+          initial={eventDraft}
+          onClose={() => setEventDraft(null)}
+          onSaved={(saved) =>
+            push({ role: "assistant", text: `Compromisso salvo: ${saved.title}, ${saved.date.split("-").reverse().join("/")}${saved.time ? ` às ${saved.time}` : ""}. Aviso 3 dias antes, 1 dia antes e no dia.` })
+          }
+        />
+      ) : null}
+
+      {/* Com a ficha aberta o campo de texto sai do caminho. */}
+      <div className={draft ? "hidden" : "sticky bottom-28 z-10 rounded-[1.75rem] bg-white p-1.5 shadow-[0_10px_40px_-24px_rgba(15,23,42,0.6)] ring-1 ring-primary/10"}>
         {speech.error ? <p className="px-2 pb-1 text-[11px] text-red-600">{speech.error}</p> : null}
         <div className="flex items-end gap-1">
           <IconButton
@@ -345,13 +395,13 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
           </IconButton>
 
           {isAiEnabled ? (
-            <IconButton label="Escolher print ou foto da galeria" onClick={() => galleryRef.current?.click()}>
+            <IconButton label="Escolher print, foto ou PDF" onClick={() => galleryRef.current?.click()}>
               <Images className="size-5" />
             </IconButton>
           ) : null}
 
           <input ref={fileRef} type="file" accept="image/*" capture={IS_IOS ? undefined : "environment"} className="hidden" onChange={onPickImage} />
-          <input ref={galleryRef} type="file" accept="image/*" className="hidden" onChange={onPickImage} />
+          <input ref={galleryRef} type="file" accept={IMAGE_OR_PDF} className="hidden" onChange={onPickImage} />
 
           <Textarea
             rows={1}
@@ -645,6 +695,14 @@ function DraftCard({ draft, cards, categoryTree, imageName, onChange, onConfirm,
         )}
       </div>
 
+      {draft.kind === "bill" ? (
+        <InstallmentsField
+          className="mt-2"
+          value={draft.installments ?? ONE_INSTALLMENT}
+          firstDate={draft.dueDate}
+          onChange={(installments) => update({ installments })}
+        />
+      ) : null}
       {draft.kind === "bill" && draft.barcode && !barcodeIsValid(draft.barcode) ? (
         <p className="mt-2 rounded-xl bg-amber-50 px-2 py-1.5 text-[11px] font-semibold text-amber-800">
           O código de barras saiu com erro na leitura. Confira ou cole o código certo antes de pagar.

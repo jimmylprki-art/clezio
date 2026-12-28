@@ -10,6 +10,7 @@
  * - Pagamento recorrente da Equipe ainda não lançado: no dia, 09:30 e repete.
  * O plano é refeito a cada mudança, então o horizonte "anda" sozinho.
  */
+import { eventAlarms, eventWhen } from "./events.js";
 import { ALERT_STEPS, billRemaining, isBillSettled } from "./finance.js";
 import { brl, parseDay, toISODay } from "./format.js";
 import { TEAM_CATEGORY, matchesRule } from "./team.js";
@@ -22,6 +23,9 @@ export const LAST_REPEAT_HOUR = 17;
 export const HORIZON_DAYS = 21;
 /** iOS guarda no máximo 64 avisos agendados por app: fica uma folga. */
 export const MAX_ALARMS = 60;
+/** Compromissos entram mesmo com muitas contas atrasadas lotando a fila (o servidor aceita até 62 dias). */
+const MAX_EVENT_ALARMS = 24;
+const EVENT_HORIZON_DAYS = 60;
 
 const at = (iso, hour = ALARM_HOUR) => {
   const date = parseDay(iso);
@@ -80,7 +84,23 @@ function billText(bill, dayIso, dueIso) {
  * @returns Array<{ id, at: Date, title, body, billId? }> em ordem de horário,
  *   só no futuro, até MAX_ALARMS.
  */
-export function plannedAlarms({ bills = [], people = [], receivables = [] }, now = new Date()) {
+function eventPlan(events, now) {
+  const limit = new Date(now.getTime() + EVENT_HORIZON_DAYS * 86_400_000);
+  return events
+    .flatMap((event) =>
+      eventAlarms(event).map(({ step, at: when }) => ({
+        id: alarmId(`event:${event.id}:${step}`),
+        at: when,
+        title: `Compromisso: ${event.title}`,
+        body: `${eventWhen(event, when)}.${event.notes ? ` ${event.notes}` : ""}`.replace(/^./, (c) => c.toUpperCase()),
+      })),
+    )
+    .filter((alarm) => alarm.at > now && alarm.at < limit)
+    .sort((a, b) => a.at - b.at)
+    .slice(0, MAX_EVENT_ALARMS);
+}
+
+export function plannedAlarms({ bills = [], people = [], receivables = [], events = [] }, now = new Date()) {
   const todayIso = toISODay(now);
   const lastIso = addDays(todayIso, HORIZON_DAYS);
   const plan = [];
@@ -143,8 +163,8 @@ export function plannedAlarms({ bills = [], people = [], receivables = [] }, now
     }
   }
 
-  return plan
-    .filter((alarm) => alarm.at > now)
-    .sort((a, b) => a.at - b.at || a.id - b.id)
-    .slice(0, MAX_ALARMS);
+  const fromEvents = eventPlan(events, now);
+  const byTime = (a, b) => a.at - b.at || a.id - b.id;
+  const rest = plan.filter((alarm) => alarm.at > now).sort(byTime).slice(0, MAX_ALARMS - fromEvents.length);
+  return [...fromEvents, ...rest].sort(byTime);
 }

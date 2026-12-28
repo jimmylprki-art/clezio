@@ -15,7 +15,7 @@ import { Badge, Button, Money } from "./ui/primitives.jsx";
  * sai quando o saldo zera. `alerts` já vem ordenado por urgência.
  */
 export default function AlertStrip({ onOpenBills }) {
-  const { alerts, settings, user, bills, people, receivables } = useFinance();
+  const { alerts, settings, user, bills, people, receivables, events } = useFinance();
   const [permission, setPermission] = useState(notificationPermission());
 
   if (!alerts.length) return null;
@@ -44,7 +44,7 @@ export default function AlertStrip({ onOpenBills }) {
                 if (user && pushAvailability() === "ready") {
                   try {
                     await enablePush();
-                    await syncPushAlarms({ bills, people, receivables });
+                    await syncPushAlarms({ bills, people, receivables, events });
                   } catch {
                     /* cai na permissão simples */
                   }

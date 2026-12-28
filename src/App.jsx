@@ -1,9 +1,15 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import AppShell from "./components/AppShell.jsx";
 import Assistant from "./components/Assistant.jsx";
 import Bills from "./components/Bills.jsx";
 import Cards from "./components/Cards.jsx";
 import Categories from "./components/Categories.jsx";
+import EventModal from "./components/EventModal.jsx";
+import Help from "./components/Help.jsx";
+import LockGate from "./components/LockGate.jsx";
+import SideMenu from "./components/SideMenu.jsx";
+import Preferences from "./components/Preferences.jsx";
+import { useFinance } from "./state/financeContext.js";
 import Dashboard from "./components/Dashboard.jsx";
 import Team from "./components/Team.jsx";
 import { Segmented } from "./components/ui/primitives.jsx";
@@ -15,6 +21,18 @@ export default function App() {
   const [section, setSection] = useState("bills");
   const [options, setOptions] = useState({});
   const [pendingAsk, setPendingAsk] = useState(null);
+  const [dialog, setDialog] = useState(null); // "menu" | "event" | "help" | "prefs"
+  // Pedir de novo a mesma tela com outra opção (menu → Novo boleto) remonta a tela.
+  const [visit, setVisit] = useState(0);
+  const { settings } = useFinance();
+  const hiddenParts = settings.hiddenParts ?? [];
+  const sections = ACCOUNT_SECTIONS.filter((item) => !hiddenParts.includes(item.id));
+  const shownSection = sections.some((item) => item.id === section) ? section : "bills";
+  const close = useCallback(() => setDialog(null), []);
+
+  useEffect(() => {
+    document.title = settings.appName || "Clézio";
+  }, [settings.appName]);
 
   /** Aceita também "bills" / "cards" / "categories": abrem dentro de Contas. */
   const navigate = useCallback((nextTab, nextOptions = {}) => {
@@ -25,6 +43,7 @@ export default function App() {
       setTab(nextTab);
     }
     setOptions(nextOptions);
+    setVisit((count) => count + 1);
   }, []);
 
   const changeTab = useCallback((nextTab) => {
@@ -40,10 +59,12 @@ export default function App() {
   }, []);
 
   return (
-    <AppShell tab={tab} onTabChange={changeTab}>
+    <LockGate>
+    <AppShell tab={tab} onTabChange={changeTab} onMenu={() => setDialog("menu")} onPreferences={() => setDialog("prefs")}>
       {tab === "dashboard" ? <Dashboard onAsk={ask} onNavigate={navigate} /> : null}
       {tab === "assistant" ? (
         <Assistant
+          key={visit}
           pendingAsk={pendingAsk}
           onPendingConsumed={() => setPendingAsk(null)}
           autoCamera={Boolean(options.openCamera)}
@@ -51,13 +72,26 @@ export default function App() {
       ) : null}
       {tab === "accounts" ? (
         <div className="space-y-4">
-          <Segmented options={ACCOUNT_SECTIONS} value={section} onChange={setSection} />
-          {section === "bills" ? <Bills openNew={Boolean(options.openNew)} /> : null}
-          {section === "cards" ? <Cards /> : null}
-          {section === "categories" ? <Categories /> : null}
+          {sections.length > 1 ? <Segmented options={sections} value={shownSection} onChange={setSection} /> : null}
+          {shownSection === "bills" ? <Bills key={visit} openNew={Boolean(options.openNew)} focusSearch={Boolean(options.focusSearch)} /> : null}
+          {shownSection === "cards" ? <Cards /> : null}
+          {shownSection === "categories" ? <Categories /> : null}
         </div>
       ) : null}
       {tab === "team" ? <Team /> : null}
+      {dialog === "menu" ? (
+        <SideMenu
+          onClose={close}
+          onNavigate={navigate}
+          onEvent={() => setDialog("event")}
+          onHelp={() => setDialog("help")}
+          onPreferences={() => setDialog("prefs")}
+        />
+      ) : null}
+      {dialog === "event" ? <EventModal onClose={close} /> : null}
+      {dialog === "help" ? <Help onClose={close} /> : null}
+      {dialog === "prefs" ? <Preferences open onClose={close} /> : null}
     </AppShell>
+    </LockGate>
   );
 }
