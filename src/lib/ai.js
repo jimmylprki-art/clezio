@@ -78,7 +78,8 @@ const CACHE_KEY = 'ai.chat.cache'
 const CACHE_TTL = 24 * 60 * 60 * 1000
 
 function cacheKey(message, contextSummary) {
-  const s = `${message}|${contextSummary}`.slice(0, 500)
+  // O contexto inteiro entra na chave: boleto novo muda a resposta.
+  const s = `${message}|${contextSummary}`
   let h = 0
   for (let i = 0; i < s.length; i++) h = Math.imul(31, h) + s.charCodeAt(i) | 0
   return String(h >>> 0)
@@ -250,17 +251,45 @@ async function tryProxyVision(base64, mimeType, mode) {
   })
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
-    throw { status: res.status, rateLimited: body?.error === 'rate_limited' }
+    const results = Array.isArray(body?.attempts) ? body.attempts.map(a => String(a?.result ?? '')) : []
+    const limits = results.filter(r => /http_429/.test(r))
+    throw {
+      status: res.status,
+      rateLimited: body?.error === 'rate_limited',
+      // Cota do dia acabou em todos os que responderam 429: esperar 1 minuto não adianta.
+      daily: limits.length > 0 && limits.every(r => /:(TPD|RPD)\b/.test(r)),
+    }
   }
   const data = await res.json()
   if (!data || typeof data !== 'object' || data.error) throw { status: res.status }
   return data
 }
 
+const DAILY_LIMIT_MSG = 'A IA gratuita atingiu o limite de hoje. Amanhã ela volta; por enquanto, cadastre pelo botão Novo boleto.'
+export const RATE_WAIT_S = 60
+const RATE_RETRIES = 2
+
+/**
+ * Leitura de foto no servidor. Com `onWait`, espera sozinha o limite por minuto
+ * e tenta de novo (avisa a tela com os segundos), em vez de devolver o erro.
+ */
+async function proxyVisionPatient(base64, mimeType, mode, onWait) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await tryProxyVision(base64, mimeType, mode)
+    } catch (err) {
+      if (!onWait || !err?.rateLimited || err.daily || attempt >= RATE_RETRIES) throw err
+      onWait(RATE_WAIT_S)
+      await new Promise(resolve => setTimeout(resolve, RATE_WAIT_S * 1000))
+      onWait(0)
+    }
+  }
+}
+
 const RATE_LIMIT_MSG = 'Muitas fotos em pouco tempo: a IA gratuita pede uma pausa. Espere 1 minuto e mande de novo (ou digite os campos).'
 
 // extractFromImage: proxy (se configurado) → provedores com visão → erro amigável.
-export async function extractFromImage(file) {
+export async function extractFromImage(file, { onWait } = {}) {
   if (!isAiEnabled) {
     throw new Error('OCR indisponível: nenhuma chave de IA configurada. Digite o valor e vencimento manualmente.')
   }
@@ -269,13 +298,15 @@ export async function extractFromImage(file) {
   const { data, mimeType } = await shrinkForOcr(file)
 
   let rateLimited = false
+  let daily = false
   if (usesProxy) {
     try {
-      const parsed = await tryProxyVision(data, mimeType)
+      const parsed = await proxyVisionPatient(data, mimeType, undefined, onWait)
       lastUsedProvider = PROXY_PROVIDER
       return parsed
     } catch (err) {
       rateLimited = Boolean(err?.rateLimited)
+      daily = Boolean(err?.daily)
       // proxy falhou: tenta chaves diretas, se houver
     }
   }
@@ -293,19 +324,20 @@ export async function extractFromImage(file) {
       markProviderExhausted(provider.id, known ? err.isDaily : false)
     }
   }
-  throw new Error(rateLimited ? RATE_LIMIT_MSG : 'OCR indisponível agora (sem conexão ou a IA fora do ar). Digite o valor e vencimento manualmente.')
+  throw new Error(daily ? DAILY_LIMIT_MSG : rateLimited ? RATE_LIMIT_MSG : 'OCR indisponível agora (sem conexão ou a IA fora do ar). Digite o valor e vencimento manualmente.')
 }
 
 const RECEIPT_PROMPT = `Este é um comprovante de pagamento brasileiro (Pix, boleto pago, transferência).
 Extraia o valor EFETIVAMENTE PAGO (com juros e multa, se houver), não o valor original do documento.
-Responda APENAS com JSON: {"amount", "paidAt":"AAAA-MM-DD", "payee", "notes"}.
+Responda APENAS com JSON: {"isReceipt": true|false, "amount", "paidAt":"AAAA-MM-DD", "payee", "notes"}.
+"isReceipt" só é true se a imagem mostra um pagamento JÁ FEITO; boleto a pagar, nota, foto qualquer ou agendamento é false. "payee" é quem recebeu.
 Se não for um comprovante ou o valor estiver ilegível, deixe "amount" de fora e explique em "notes". Nunca invente valor.`
 
 /**
  * Lê o valor pago num comprovante (foto já comprimida, data URL).
- * Devolve { amount, paidAt, payee, notes } ou lança se a IA não respondeu.
+ * Devolve { isReceipt, amount, paidAt, payee, notes } ou lança se a IA não respondeu.
  */
-export async function readReceipt(dataUrl) {
+export async function readReceipt(dataUrl, { onWait } = {}) {
   if (!isAiEnabled) throw new Error('Leitura do comprovante indisponível.')
   const text = String(dataUrl || '')
   const base64 = text.slice(text.indexOf(',') + 1)
@@ -313,7 +345,7 @@ export async function readReceipt(dataUrl) {
 
   if (usesProxy) {
     try {
-      return await tryProxyVision(base64, mimeType, 'receipt')
+      return await proxyVisionPatient(base64, mimeType, 'receipt', onWait)
     } catch {
       // tenta chaves diretas, se houver
     }

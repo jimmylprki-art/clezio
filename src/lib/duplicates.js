@@ -2,6 +2,7 @@
  * Boleto em duplicidade: mesmo código de barras (linha digitável ou código
  * de 44 números, em qualquer formato) ou mesmo credor + valor + vencimento.
  */
+import { barcodeIsValid } from "./barcodeCheck.js";
 import { cleanBarcode } from "./due.js";
 import { brl, round2, toNumber } from "./format.js";
 
@@ -56,7 +57,8 @@ function nearSameCode(a, b) {
   return true;
 }
 
-const billCodeKey = (bill) => barcodeKey(bill?.barcode || bill?.externalMeta?.boletoCode || "");
+const billCode = (bill) => bill?.barcode || bill?.externalMeta?.boletoCode || "";
+const billCodeKey = (bill) => barcodeKey(billCode(bill));
 const sameMoney = (a, b) => Math.abs(round2(toNumber(a)) - round2(toNumber(b))) < 0.005;
 
 /**
@@ -66,21 +68,24 @@ const sameMoney = (a, b) => Math.abs(round2(toNumber(a)) - round2(toNumber(b))) 
  *
  * Igual = mesmo código de barras (aceita até 2 números lidos errado pelo OCR),
  * ou mesmo valor + mesmo vencimento + mesmo credor (mesmo escrito diferente),
- * desde que os dois não tenham códigos de barras claramente diferentes.
+ * desde que os dois não tenham códigos de barras válidos e diferentes. Código que
+ * não passa no dígito verificador foi lido errado: não prova que é outro boleto.
  */
 export function findDuplicateBill(bills, draft) {
   const code = barcodeKey(draft?.barcode || "");
+  const codeOk = barcodeIsValid(draft?.barcode || "");
+  const isOther = (bill, other) => Boolean(code && other && other !== code && codeOk && barcodeIsValid(billCode(bill)));
   const amount = round2(toNumber(draft?.totalAmount));
   const due = String(draft?.dueDate ?? "").slice(0, 10);
 
   for (const bill of bills ?? []) {
     const other = billCodeKey(bill);
-    if (code && other && (other === code || nearSameCode(other, code))) return { bill, reason: "barcode" };
+    if (code && other && (other === code || (nearSameCode(other, code) && !isOther(bill, other)))) return { bill, reason: "barcode" };
   }
   if (!due || !(amount > 0)) return null;
   for (const bill of bills ?? []) {
     const other = billCodeKey(bill);
-    if (code && other && other !== code && !nearSameCode(other, code)) continue; // dois boletos diferentes
+    if (isOther(bill, other)) continue; // dois boletos diferentes
     if (
       String(bill.dueDate ?? "").slice(0, 10) === due &&
       sameMoney(bill.totalAmount, amount) &&

@@ -109,3 +109,8 @@ export function formatFieldValue(field, value, brl) {
       return String(value);
   }
 }
+
+/** Id da categoria criada pela pessoa com este nome (só as de pagar), ou null. */
+export function customCategoryIdFor(customCategories, name) {
+  return (customCategories ?? []).find((cat) => cat.direction === "pay" && cat.name === name)?.id ?? null;
+}

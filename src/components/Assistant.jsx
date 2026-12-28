@@ -7,6 +7,7 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Images,
   Loader2,
   Mic,
   Sparkles,
@@ -15,7 +16,9 @@ import {
   WifiOff,
 } from "lucide-react";
 import { useSpeech } from "../hooks/useSpeech.js";
-import { CATEGORY_NAMES, manifesto } from "../lib/finance.js";
+import { customCategoryIdFor } from "../lib/customCategories.js";
+import { barcodeIsValid } from "../lib/barcodeCheck.js";
+import { manifesto } from "../lib/finance.js";
 import { brl, parseMoney, todayISO, uid } from "../lib/format.js";
 import { extractFromImage, isAiEnabled, askSecretary, providerLabel } from "../lib/ai.js";
 import { contextAsText } from "../lib/context.js";
@@ -32,6 +35,9 @@ const GREETING = isAiEnabled
   ? "Oi, sou o Clézio. Fale ou digite um gasto, mande a foto de um boleto que eu leio os campos, ou pergunte sobre o seu mês."
   : "Oi, sou o Clézio em modo local. Digite um gasto (“gastei 42,90 no mercado no nubank”) ou pergunte sobre o seu mês — respondo com os seus próprios números, sem internet.";
 
+// No iPhone, `capture` abre só a câmera; sem ele o sistema oferece câmera, fotos e arquivos.
+const IS_IOS = typeof navigator !== "undefined" && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+
 const ENTRY_HINT = /gastei|paguei|comprei|recebi|boleto|conta|fatura|vencimento|custou/i;
 
 /**
@@ -42,14 +48,16 @@ const ENTRY_HINT = /gastei|paguei|comprei|recebi|boleto|conta|fatura|vencimento|
 const consumedAsks = new Set();
 
 export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = false }) {
-  const { state, cards, snapshot, buckets, actions } = useFinance();
+  const { state, cards, snapshot, buckets, categoryTree, customCategories, actions } = useFinance();
   const [messages, setMessages] = useState([{ id: "greeting", role: "assistant", text: GREETING }]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(0);
   const [draft, setDraft] = useState(null);
   const [imageName, setImageName] = useState(null);
 
   const fileRef = useRef(null);
+  const galleryRef = useRef(null);
   const bottomRef = useRef(null);
   const sendRef = useRef(null);
 
@@ -133,7 +141,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
     setBusy(true);
 
     try {
-      const parsed = await extractFromImage(file);
+      const parsed = await extractFromImage(file, { onWait: setWaiting });
       setDraft({
         kind: parsed.kind ?? "bill",
         description: parsed.description ?? "",
@@ -203,6 +211,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         category: draft.category,
         subcategory: draft.subcategory,
         totalAmount: draft.amount,
+        customCategoryId: customCategoryIdFor(customCategories, draft.category),
         dueDate: draft.dueDate || todayISO(),
         notes: draft.notes || "Lançado pelo Secretário",
         barcode: draft.barcode || "",
@@ -290,7 +299,8 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
 
         {busy ? (
           <div className="flex items-center gap-2 text-xs text-slate-400">
-            <Loader2 className="size-4 animate-spin" /> pensando…
+            <Loader2 className="size-4 animate-spin" />{" "}
+            {waiting ? `A IA gratuita pediu uma pausa. Tento de novo sozinho em ${waiting} segundos, pode esperar aqui.` : "pensando…"}
           </div>
         ) : null}
         {/* margem de rolagem: a última mensagem para acima do campo de texto e da barra de abas */}
@@ -301,6 +311,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         <DraftCard
           draft={draft}
           cards={cards}
+          categoryTree={categoryTree}
           imageName={imageName}
           onChange={setDraft}
           onConfirm={confirmDraft}
@@ -331,12 +342,19 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
             <Camera className="size-5" />
           </IconButton>
 
-          <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onPickImage} />
+          {isAiEnabled ? (
+            <IconButton label="Escolher print ou foto da galeria" onClick={() => galleryRef.current?.click()}>
+              <Images className="size-5" />
+            </IconButton>
+          ) : null}
+
+          <input ref={fileRef} type="file" accept="image/*" capture={IS_IOS ? undefined : "environment"} className="hidden" onChange={onPickImage} />
+          <input ref={galleryRef} type="file" accept="image/*" className="hidden" onChange={onPickImage} />
 
           <Textarea
             rows={1}
             value={input}
-            placeholder="Fale, fotografe ou digite…"
+            placeholder="Fale ou digite…"
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
@@ -532,9 +550,9 @@ function RichText({ text }) {
   );
 }
 
-function DraftCard({ draft, cards, imageName, onChange, onConfirm, onDiscard }) {
+function DraftCard({ draft, cards, categoryTree, imageName, onChange, onConfirm, onDiscard }) {
   const update = (patch) => onChange({ ...draft, ...patch });
-  const subcategoryOptions = manifesto.initialData.categories[draft.category] ?? [];
+  const subcategoryOptions = categoryTree[draft.category] ?? [];
 
   return (
     <Card className="border-2 border-dashed border-primary/20 bg-white">
@@ -589,11 +607,11 @@ function DraftCard({ draft, cards, imageName, onChange, onConfirm, onDiscard }) 
               const category = event.target.value;
               update({
                 category,
-                subcategory: manifesto.initialData.categories[category]?.[0] ?? "Outros",
+                subcategory: categoryTree[category]?.[0] ?? "Outros",
               });
             }}
           >
-            {CATEGORY_NAMES.map((category) => (
+            {Object.keys(categoryTree).map((category) => (
               <option key={category}>{category}</option>
             ))}
           </Select>
@@ -625,6 +643,11 @@ function DraftCard({ draft, cards, imageName, onChange, onConfirm, onDiscard }) 
         )}
       </div>
 
+      {draft.kind === "bill" && draft.barcode && !barcodeIsValid(draft.barcode) ? (
+        <p className="mt-2 rounded-xl bg-amber-50 px-2 py-1.5 text-[11px] font-semibold text-amber-800">
+          O código de barras saiu com erro na leitura. Confira ou cole o código certo antes de pagar.
+        </p>
+      ) : null}
       {draft.notes ? <p className="text-[11px] text-slate-500">Observação do OCR: {draft.notes}</p> : null}
       {imageName ? <p className="text-[11px] text-slate-400">Arquivo: {imageName}</p> : null}
 

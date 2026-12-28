@@ -7,8 +7,10 @@ import {
   Sparkles,
   Trash2,
   TrendingUp,
+  Wallet,
 } from "lucide-react";
 import {
+  cardAsBill,
   cardAvailable,
   cardUtilization,
   daysUntilClosing,
@@ -16,6 +18,8 @@ import {
   recommendCard,
 } from "../lib/finance.js";
 import { brl, parseMoney, pct, round2 } from "../lib/format.js";
+import { moneyText } from "../lib/moneyMask.js";
+import { PaymentModal, ReceiptChips } from "./Bills.jsx";
 import { useFinance } from "../state/financeContext.js";
 import {
   Badge,
@@ -28,15 +32,17 @@ import {
   Input,
   Modal,
   Money,
+  MoneyInput,
   ProgressBar,
   SectionHeading,
 } from "./ui/primitives.jsx";
 
 export default function Cards() {
   const { cards, totals, actions } = useFinance();
-  const [amount, setAmount] = useState("150");
+  const [amount, setAmount] = useState("150,00");
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
+  const [paying, setPaying] = useState(null);
 
   const value = round2(parseMoney(amount) ?? 0);
   const recommendation = useMemo(() => recommendCard(cards, value), [cards, value]);
@@ -58,7 +64,7 @@ export default function Cards() {
       <Card>
         <SectionHeading icon={Calculator} title="Onde passar?" hint="Otimizador: limite livre, uso e data de fechamento." />
         <Field label="Valor da compra (R$)">
-          <Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+          <MoneyInput value={amount} onChange={setAmount} />
         </Field>
 
         {recommendation.best ? (
@@ -162,12 +168,17 @@ export default function Cards() {
                   <TrendingUp className="size-3" />
                   fecha em {daysUntilClosing(card)}d · vence em {daysUntilDue(card)}d
                 </p>
+                <Button size="sm" variant="secondary" className="mt-3" disabled={!(card.used > 0)} onClick={() => setPaying(cardAsBill(card))}>
+                  <Wallet className="size-4" /> Pagar fatura
+                </Button>
+                <ReceiptChips bill={{ payments: (card.payments ?? []).slice(-3) }} />
               </li>
             ))}
           </ul>
         )}
       </section>
 
+      <PaymentModal key={paying?.id ?? "none"} bill={paying} mode="card" title="Pagar fatura" onClose={() => setPaying(null)} />
       <CardModal
         key={`new-${creating}`}
         open={creating}
@@ -196,8 +207,8 @@ function CardModal({ open, card, onClose, onSave }) {
   const [form, setForm] = useState(() => ({
     name: card?.name ?? "",
     bank: card?.bank ?? "",
-    limit: String(card?.limit ?? ""),
-    used: String(card?.used ?? ""),
+    limit: moneyText(card?.limit),
+    used: moneyText(card?.used),
     closingDay: card?.closingDay ?? 5,
     dueDay: card?.dueDay ?? 12,
   }));
@@ -241,10 +252,10 @@ function CardModal({ open, card, onClose, onSave }) {
           <Input value={form.bank} onChange={(event) => update({ bank: event.target.value })} placeholder="Nu Pagamentos" />
         </Field>
         <Field label="Limite (R$)">
-          <Input inputMode="decimal" value={form.limit} onChange={(event) => update({ limit: event.target.value })} placeholder="12000" />
+          <MoneyInput value={form.limit} onChange={(limit) => update({ limit })} placeholder="12.000,00" />
         </Field>
         <Field label="Já usado (R$)">
-          <Input inputMode="decimal" value={form.used} onChange={(event) => update({ used: event.target.value })} placeholder="3200" />
+          <MoneyInput value={form.used} onChange={(used) => update({ used })} placeholder="3.200,00" />
         </Field>
         <Field label="Dia de fechamento">
           <Input type="number" min="1" max="31" value={form.closingDay} onChange={(event) => update({ closingDay: event.target.value })} />

@@ -6,12 +6,13 @@ import { disablePush, enablePush, pushAvailability, pushEnabled, syncPushAlarms,
 import { isAiEnabled, usesProxy } from "../lib/ai.js";
 import { brl, parseMoney } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
-import { Badge, Button, Field, Input, Modal } from "./ui/primitives.jsx";
+import { Badge, Button, Field, Input, Modal, MoneyInput } from "./ui/primitives.jsx";
+import { moneyText } from "../lib/moneyMask.js";
 
 export default function Preferences({ open, onClose }) {
   const { settings, actions, sync, user } = useFinance();
   const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const [income, setIncome] = useState(settings.income ? String(settings.income) : "");
+  const [income, setIncome] = useState(moneyText(settings.income));
   const [confirmReset, setConfirmReset] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -49,13 +50,12 @@ export default function Preferences({ open, onClose }) {
       <form onSubmit={saveIncome}>
         <Field label="Renda mensal (R$)" htmlFor="pref-income">
           <div className="flex gap-2">
-            <Input
+            <MoneyInput
               id="pref-income"
-              inputMode="decimal"
               value={income}
               placeholder="5.200,00"
-              onChange={(event) => {
-                setIncome(event.target.value);
+              onChange={(value) => {
+                setIncome(value);
                 setSaved(false);
               }}
             />

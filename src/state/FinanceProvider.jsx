@@ -13,6 +13,7 @@ import { alertsFor, playAlarmTone, showNotification, upcomingAlerts } from "../l
 import { cancelNativeAlarms, isNativeApp, syncNativeAlarms } from "../lib/nativeAlarms.js";
 import { disablePush, syncPushAlarms } from "../lib/pushClient.js";
 import {
+  applyCardPayment,
   applyPayment,
   billRemaining,
   budgetBuckets,
@@ -505,6 +506,14 @@ export function FinanceProvider({ children }) {
     }));
   }, []);
 
+  /** Pagamento da fatura (parcial ou total): devolve o limite e guarda o comprovante. */
+  const payCard = useCallback((id, amount, extra = {}) => {
+    setState((prev) => ({
+      ...prev,
+      cards: prev.cards.map((card) => (card.id === id ? applyCardPayment(card, amount, new Date(), extra) : card)),
+    }));
+  }, []);
+
   const removeCard = useCallback((id) => {
     setState((prev) => ({ ...prev, cards: prev.cards.filter((card) => card.id !== id) }));
   }, []);
@@ -572,6 +581,7 @@ export function FinanceProvider({ children }) {
       removeBill,
       addCard,
       updateCard,
+      payCard,
       removeCard,
       setSettings,
       setBudget,
@@ -612,6 +622,7 @@ export function FinanceProvider({ children }) {
       removeBill,
       addCard,
       updateCard,
+      payCard,
       removeCard,
       setSettings,
       setBudget,

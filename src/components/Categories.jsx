@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, PiggyBank, Tags, Target, Wallet } from "lucide-
 import { colorForCategory } from "../lib/finance.js";
 import { subscriptionExpenses } from "../lib/localAdvisor.js";
 import { brl, monthLabel, parseMoney, pct } from "../lib/format.js";
+import { moneyText } from "../lib/moneyMask.js";
 import { useFinance } from "../state/financeContext.js";
 import CustomCategories from "./CustomCategories.jsx";
 import {
@@ -11,7 +12,7 @@ import {
   EmptyState,
   Field,
   Hero,
-  Input,
+  MoneyInput,
   Money,
   ProgressBar,
   SectionHeading,
@@ -110,7 +111,7 @@ export default function Categories() {
                     }}
                   >
                     <Field label="Meta mensal (R$)" className="flex-1">
-                      <Input inputMode="decimal" autoFocus value={draft} onChange={(event) => setDraft(event.target.value)} />
+                      <MoneyInput autoFocus value={draft} onChange={setDraft} />
                     </Field>
                     <Button type="submit" size="sm">
                       Salvar
@@ -137,7 +138,7 @@ export default function Categories() {
                       type="button"
                       onClick={() => {
                         setEditing(entry.category);
-                        setDraft(budget ? String(budget) : "");
+                        setDraft(moneyText(budget));
                       }}
                       className="text-[11px] font-semibold text-primary hover:underline"
                     >
