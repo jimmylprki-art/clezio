@@ -8,6 +8,8 @@
  */
 import { findDuplicateBill } from "../lib/duplicates.js";
 import { cleanExtra, normalizeCustomCategory, normalizeReceivable } from "../lib/customCategories.js";
+import { dueEventSteps, eventAlarms, eventWhen, normalizeEvent } from "../lib/events.js";
+import { setUnlocked } from "../lib/lockSession.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { alertsFor, playAlarmTone, showNotification, upcomingAlerts } from "../lib/alarm.js";
 import { cancelNativeAlarms, isNativeApp, syncNativeAlarms } from "../lib/nativeAlarms.js";
@@ -186,19 +188,36 @@ export function FinanceProvider({ children }) {
     if (!alarmsReady) return undefined;
     const timer = setTimeout(() => {
       const plan = state.settings.alertsEnabled
-        ? { bills: state.bills, people: state.people, receivables: state.receivables }
+        ? { bills: state.bills, people: state.people, receivables: state.receivables, events: state.events }
         : { bills: [], people: [] };
       // App instalado: agenda no próprio celular. Navegador: o servidor manda por push.
       (isNativeApp() ? syncNativeAlarms(plan) : syncPushAlarms(plan)).catch(() => {});
     }, 1500);
     return () => clearTimeout(timer);
-  }, [alarmsReady, state.bills, state.people, state.receivables, state.settings.alertsEnabled, alarmDay]);
+  }, [alarmsReady, state.bills, state.people, state.receivables, state.events, state.settings.alertsEnabled, alarmDay]);
 
   /* -------------------------------------------------------------- alarmes */
 
   const fireDueAlerts = useCallback(() => {
     const current = stateRef.current;
     if (!current.settings.alertsEnabled) return;
+
+    const dueEvents = dueEventSteps(current.events, new Date());
+    if (dueEvents.length) {
+      playAlarmTone();
+      if (!isNativeApp()) {
+        const [{ event }] = dueEvents;
+        showNotification(`Compromisso: ${event.title}`, `${eventWhen(event)}.`);
+      }
+      const stamp = new Date().toISOString();
+      setState((prev) => ({
+        ...prev,
+        events: prev.events.map((event) => {
+          const entry = dueEvents.find((item) => item.event.id === event.id);
+          return entry ? { ...event, alertsSent: { ...event.alertsSent, ...Object.fromEntries(entry.steps.map((step) => [step, stamp])) } } : event;
+        }),
+      }));
+    }
 
     const due = alertsFor(current.bills, new Date());
     if (!due.length) return;
@@ -302,6 +321,47 @@ export function FinanceProvider({ children }) {
       return {
         ...prev,
         bills: [normalizeBill({ ...input, id: uid("bill"), paidAmount: 0, alertsSent: {} }), ...prev.bills],
+      };
+    });
+  }, []);
+
+  /** Várias parcelas de uma vez; as que já existem não entram de novo. */
+  const addBills = useCallback((inputs) => {
+    setState((prev) => {
+      const fresh = inputs.filter((input) => !findDuplicateBill(prev.bills, input));
+      if (!fresh.length) return prev;
+      const added = fresh.map((input) => normalizeBill({ ...input, id: uid("bill"), paidAmount: 0, alertsSent: {} }));
+      return { ...prev, bills: [...added, ...prev.bills] };
+    });
+  }, []);
+
+  /** Compromisso novo ou editado (com id). Data ou hora nova volta a avisar. */
+  const saveEvent = useCallback((input) => {
+    setState((prev) => {
+      const event = normalizeEvent({ ...input, alertsSent: {} });
+      // Aviso cujo horário já passou não toca assim que a pessoa salva.
+      const now = new Date();
+      for (const { step, at } of eventAlarms(event)) if (at <= now) event.alertsSent[step] = now.toISOString();
+      const exists = prev.events.some((item) => item.id === event.id);
+      return { ...prev, events: exists ? prev.events.map((item) => (item.id === event.id ? event : item)) : [...prev.events, event] };
+    });
+  }, []);
+
+  const removeEvent = useCallback((id) => {
+    setState((prev) => ({ ...prev, events: prev.events.filter((event) => event.id !== id) }));
+  }, []);
+
+  /** Subcategorias de uma categoria. `renamed` leva o que já foi lançado para o nome novo. */
+  const setSubcategories = useCallback((category, list, renamed = null) => {
+    setState((prev) => {
+      if (!prev.categories[category]) return prev;
+      const swap = (item) =>
+        renamed && item.category === category && item.subcategory === renamed.from ? { ...item, subcategory: renamed.to } : item;
+      return {
+        ...prev,
+        categories: { ...prev.categories, [category]: list },
+        bills: renamed ? prev.bills.map(swap) : prev.bills,
+        expenses: renamed ? prev.expenses.map(swap) : prev.expenses,
       };
     });
   }, []);
@@ -419,6 +479,7 @@ export function FinanceProvider({ children }) {
         category: category.name,
         customCategoryId: category.id,
         extra: cleanExtra(category.fields, input.extra),
+        photoId: input.photoId ?? null,
       };
       if (category.direction === "receive") {
         if (findDuplicateBill(prev.receivables, base)) return prev;
@@ -550,6 +611,7 @@ export function FinanceProvider({ children }) {
 
   const signIn = useCallback(async (email, password) => {
     const u = await signInWithEmail(email, password);
+    setUnlocked(true);
     setUser(u);
     return u;
   }, []);
@@ -567,6 +629,7 @@ export function FinanceProvider({ children }) {
     // Nada da conta fica no aparelho, e a página recomeça do zero (a chave do
     // link e a sincronização ficam em memória até recarregar).
     clearDeviceData();
+    setUnlocked(false);
     window.location.reload();
   }, []);
 
@@ -575,6 +638,10 @@ export function FinanceProvider({ children }) {
       addExpense,
       removeExpense,
       addBill,
+      addBills,
+      saveEvent,
+      removeEvent,
+      setSubcategories,
       updateBill,
       payBill,
       reopenBill,
@@ -616,6 +683,10 @@ export function FinanceProvider({ children }) {
       addExpense,
       removeExpense,
       addBill,
+      addBills,
+      saveEvent,
+      removeEvent,
+      setSubcategories,
       updateBill,
       payBill,
       reopenBill,
@@ -645,6 +716,7 @@ export function FinanceProvider({ children }) {
       people: state.people,
       customCategories: state.customCategories,
       receivables: state.receivables,
+      events: state.events,
       categoryTree: state.categories,
       activeMonth,
       snapshot,

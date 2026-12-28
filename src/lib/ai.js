@@ -368,6 +368,7 @@ Responda em português do Brasil, direto ao ponto, em no máximo 6 frases curtas
 Use exclusivamente os dados do contexto financeiro para falar de valores; se um dado não estiver lá, diga o que falta em vez de estimar.
 Valores sempre em reais (R$ 0,00) e datas no formato dd/mm.
 Quando houver risco (vencido, rotativo, limite estourado), comece por ele.
+Você não salva, altera nem apaga nada: nunca diga que lançou, cadastrou ou agendou. Se pedirem, oriente a dizer o valor e a data ("gastei 50 no mercado", "boleto Celesc 200 dia 10", "dentista dia 13 às 14h") ou usar o menu.
 Nunca peça senha, número de cartão, CVV ou token de acesso.`
 
 function buildMessages(message, contextText, history) {

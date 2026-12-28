@@ -14,6 +14,7 @@ import {
   Receipt,
   RotateCcw,
   Search,
+  Send,
   Trash2,
   Wallet,
 } from "lucide-react";
@@ -31,6 +32,11 @@ import { isTeamBill } from "../lib/team.js";
 import { DUE_CARD, DUE_TEXT, barcodeLooksValid, cleanBarcode, dueTone, formatBarcode } from "../lib/due.js";
 import { compressImage, getReceipt, uploadReceipt } from "../lib/receipts.js";
 import { duplicateMessage, findDuplicateBill } from "../lib/duplicates.js";
+import { ONE_INSTALLMENT, installmentBills, resolveDates } from "../lib/installments.js";
+import { billInterest, interestSummary } from "../lib/interest.js";
+import { IMAGE_OR_PDF, isPdf, readPdf } from "../lib/pdf.js";
+import { checkPin } from "../lib/pin.js";
+import InstallmentsField from "./InstallmentsField.jsx";
 import { knownBanks, lastCategoryFor, searchBills } from "../lib/supplierMemory.js";
 import { moneyText } from "../lib/moneyMask.js";
 import { NEEDS_CONFIRM, checkReceipt, photoKey, receiptUsedBy } from "../lib/receiptCheck.js";
@@ -72,8 +78,8 @@ const matchesFilter = (bill, filter) => {
 
 const STATUS_TONE = { pending: "sky", partial: "warn", paid: "success" };
 
-export default function Bills({ openNew = false }) {
-  const { snapshot, bills: allBills, actions, activeMonth } = useFinance();
+export default function Bills({ openNew = false, focusSearch = false }) {
+  const { snapshot, bills: allBills, cards, actions, activeMonth } = useFinance();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("open");
   const [hideTeam, setHideTeam] = useState(false);
@@ -87,6 +93,7 @@ export default function Bills({ openNew = false }) {
   const [creating, setCreating] = useState(() => Boolean(openNew));
   const [saved, setSaved] = useState(null);
 
+  const interest = interestSummary({ bills: allBills, cards }, activeMonth);
   const searching = Boolean(query.trim());
   const bills = useMemo(
     () =>
@@ -120,10 +127,30 @@ export default function Bills({ openNew = false }) {
         ) : null}
       </Hero>
 
+      {interest.total > 0 ? (
+        <div className="rounded-3xl bg-white p-4 ring-1 ring-primary/5">
+          <p className="text-sm font-bold text-primary-dark">Juros e multas pagos</p>
+          <dl className="mt-2 grid grid-cols-2 gap-3 text-xs text-slate-500">
+            <div>
+              <dt className="first-letter:uppercase">{monthLabel(activeMonth)}</dt>
+              <dd><Money value={interest.month} className="text-base font-bold text-red-700" /></dd>
+            </div>
+            <div>
+              <dt>Desde o começo</dt>
+              <dd><Money value={interest.total} className="text-base font-bold text-red-700" /></dd>
+            </div>
+          </dl>
+          <p className="mt-2 text-[11px] text-slate-500">
+            Boletos {brl(interest.bills.total)} · Cartões {brl(interest.cards.total)}. É o que os comprovantes mostram acima do valor original.
+          </p>
+        </div>
+      ) : null}
+
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
         <Input
           type="search"
+          autoFocus={focusSearch}
           aria-label="Buscar boleto"
           className="pl-10"
           value={query}
@@ -150,7 +177,7 @@ export default function Bills({ openNew = false }) {
       {saved ? (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
           <span className="flex items-center gap-1.5">
-            <CheckCircle2 className="size-4 shrink-0" /> Boleto salvo: {saved.creditor}, {brl(saved.totalAmount)}.
+            <CheckCircle2 className="size-4 shrink-0" /> Boleto salvo: {saved.creditor}, {brl(saved.totalAmount)}{saved.parts > 1 ? `, em ${saved.parts} parcelas` : ""}.
             {monthKeyOf(saved.dueDate) !== activeMonth ? ` Vence em ${monthLabel(monthKeyOf(saved.dueDate))}.` : ""}
           </span>
           {monthKeyOf(saved.dueDate) !== activeMonth ? (
@@ -199,8 +226,25 @@ export default function Bills({ openNew = false }) {
   );
 }
 
+/** Manda o comprovante pelo WhatsApp ou outro app; sem isso no aparelho, baixa a imagem. */
+async function sendReceipt(photo) {
+  const blob = await (await fetch(photo)).blob();
+  const file = new File([blob], "comprovante.jpg", { type: blob.type || "image/jpeg" });
+  if (navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ files: [file] }).catch((error) => {
+      if (error?.name !== "AbortError") throw error;
+    });
+    return;
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = file.name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
 /** Abre a foto de um comprovante guardado no servidor. */
-export function ReceiptViewer({ receiptId, onClose }) {
+export function ReceiptViewer({ receiptId, title = "Comprovante", onClose }) {
   const [photo, setPhoto] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -214,9 +258,15 @@ export function ReceiptViewer({ receiptId, onClose }) {
     };
   }, [receiptId]);
   return (
-    <Modal open={Boolean(receiptId)} title="Comprovante" onClose={onClose}>
+    <Modal open={Boolean(receiptId)} title={title} onClose={onClose}>
       {photo ? (
-        <img src={photo} alt="Comprovante de pagamento" className="w-full rounded-2xl ring-1 ring-primary/10" />
+        <>
+          <Button className="w-full" onClick={() => sendReceipt(photo).catch(() => setError("Não consegui enviar. Segure o dedo na imagem para salvar."))}>
+            <Send className="size-4" /> Enviar
+          </Button>
+          {error ? <p className="text-xs font-semibold text-red-600">{error}</p> : null}
+          <img src={photo} alt={title} className="w-full rounded-2xl ring-1 ring-primary/10" />
+        </>
       ) : (
         <p className="text-sm text-slate-500">{error || "Carregando…"}</p>
       )}
@@ -224,11 +274,26 @@ export function ReceiptViewer({ receiptId, onClose }) {
   );
 }
 
+/** Foto da conta em si (nota, recibo), anexada no lançamento. */
+export function PhotoButton({ photoId }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button size="sm" variant="ghost" className="mt-2" onClick={() => setOpen(true)}>
+        <FileImage className="size-3.5" /> Ver foto da conta
+      </Button>
+      {open ? <ReceiptViewer receiptId={photoId} title="Foto da conta" onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
 /** Lista "comprovante" das baixas que têm foto. */
 export function ReceiptChips({ bill }) {
   const [open, setOpen] = useState(null);
-  const withReceipt = paymentHistory(bill).filter((payment) => payment.receiptId);
-  if (!withReceipt.length) return null;
+  const history = paymentHistory(bill);
+  const withReceipt = history.filter((payment) => payment.receiptId);
+  const without = history.filter((payment) => payment.noReceipt);
+  if (!withReceipt.length && !without.length) return null;
   return (
     <div className="mt-2 flex flex-wrap gap-1.5">
       {withReceipt.map((payment) => (
@@ -240,6 +305,11 @@ export function ReceiptChips({ bill }) {
         >
           <Receipt className="size-3" /> Comprovante {payment.date ? payment.date.slice(8, 10) + "/" + payment.date.slice(5, 7) : ""} · {brl(payment.amount)}{payment.paidWith ? ` · ${payment.paidWith}` : ""}
         </button>
+      ))}
+      {without.map((payment, index) => (
+        <span key={`${payment.date}-${index}`} className="rounded-xl bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
+          Sem comprovante {payment.date ? `${payment.date.slice(8, 10)}/${payment.date.slice(5, 7)}` : ""} · {brl(payment.amount)}{payment.paidWith ? ` · ${payment.paidWith}` : ""}: {payment.noReceipt}
+        </span>
       ))}
       <ReceiptViewer key={open ?? "none"} receiptId={open} onClose={() => setOpen(null)} />
     </div>
@@ -365,6 +435,7 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
             <p className="truncate text-sm font-bold text-primary-dark">{bill.creditor}</p>
             {tone === "overdue" ? <Badge tone="danger">Vencido</Badge> : tone === "today" ? <Badge tone="danger">Vence hoje</Badge> : null}
             <Badge tone={STATUS_TONE[status]}>{BILL_STATUS_LABELS[status]}</Badge>
+            {bill.installment ? <Badge tone="neutral">Parcela {bill.installment.number}/{bill.installment.of}</Badge> : null}
           </div>
           <p className="mt-0.5 text-[11px] text-slate-500">
             {bill.category} · {bill.subcategory} · vence {dayLabel(bill.dueDate)}
@@ -405,7 +476,13 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
 
       {bill.notes ? <p className="mt-2 rounded-xl bg-slate-50 px-2 py-1 text-[11px] text-slate-500">{bill.notes}</p> : null}
 
+      {billInterest(bill) > 0 ? (
+        <p className="mt-2 text-[11px] font-semibold text-red-700">
+          Original {brl(bill.totalAmount)} · juros e multa {brl(billInterest(bill))} · pago {brl(round2(bill.paidAmount + billInterest(bill)))}
+        </p>
+      ) : null}
       <ReceiptChips bill={bill} />
+      {bill.photoId ? <PhotoButton photoId={bill.photoId} /> : null}
 
       {!isBillSettled(bill) || bill.barcode ? (
         <BarcodeBox key={bill.barcode} bill={bill} onSave={(barcode) => actions.updateBill(bill.id, { barcode })} />
@@ -437,7 +514,10 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
 export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
   const receiving = mode === "receive";
   const isCard = mode === "card";
-  const { actions, bills, receivables, cards } = useFinance();
+  const { actions, bills, receivables, cards, settings } = useFinance();
+  const [noReceipt, setNoReceipt] = useState(false);
+  const [reason, setReason] = useState("");
+  const [pin, setPin] = useState("");
   const [value, setValue] = useState(() => (bill ? moneyText(billRemaining(bill)) : ""));
   const [photo, setPhoto] = useState(null);
   // Leitura do valor no comprovante: null (sem foto), { reading: true } ou { amount, failed }.
@@ -472,7 +552,9 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
       : null;
   const valueOk =
     verdict && !usedBy && (verdict.status === "match" || verdict.status === "interest" || (NEEDS_CONFIRM.has(verdict.status) && manualOk));
-  const ready = parsed > 0 && Boolean(photo) && Boolean(valueOk) && !busy;
+  const ready = noReceipt
+    ? parsed > 0 && reason.trim().length >= 3 && pin.length >= 4 && Boolean(settings.pin) && !busy
+    : parsed > 0 && Boolean(photo) && Boolean(valueOk) && !busy;
 
   const pick = async (event) => {
     const file = event.target.files?.[0];
@@ -482,7 +564,7 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
     setManualOk(false);
     let data;
     try {
-      data = await compressImage(file);
+      data = await compressImage(isPdf(file) ? (await readPdf(file, 1600)).file : file);
     } catch (err) {
       setError(err?.message || "Não consegui abrir a imagem.");
       return;
@@ -505,6 +587,22 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
   const submit = async (event) => {
     event?.preventDefault?.();
     if (parsed <= 0) return;
+    const pay = isCard ? actions.payCard : receiving ? actions.receivePayment : actions.payBill;
+    if (noReceipt) {
+      if (!ready) return;
+      setBusy(true);
+      setError("");
+      try {
+        if (!(await checkPin(pin, settings.pin))) throw new Error("Senha errada.");
+        pay(bill.id, parsed, { noReceipt: reason.trim(), paidWith: paidWith.trim() });
+        onClose();
+      } catch (err) {
+        setPin("");
+        setError(err.message);
+        setBusy(false);
+      }
+      return;
+    }
     if (!photo) {
       setError("Anexe o comprovante de pagamento para dar baixa.");
       return;
@@ -517,7 +615,6 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
     setError("");
     try {
       const receiptId = await uploadReceipt(photo);
-      const pay = isCard ? actions.payCard : receiving ? actions.receivePayment : actions.payBill;
       pay(bill.id, parsed, { receiptId, receiptKey: key, paidWith: paidWith.trim(), receiptAmount: verdict?.amount ?? null });
       onClose();
     } catch (err) {
@@ -598,13 +695,33 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
           </div>
         ) : null}
 
+        {noReceipt ? (
+          <div className="space-y-3 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-200">
+            <p className="text-xs font-semibold text-amber-900">Baixa sem comprovante</p>
+            {settings.pin ? (
+              <>
+                <Field label="Motivo (fica registrado na conta)">
+                  <Input value={reason} maxLength={200} placeholder="Ex.: pago em dinheiro" onChange={(event) => setReason(event.target.value)} />
+                </Field>
+                <Field label="Senha do app">
+                  <Input type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))} />
+                </Field>
+              </>
+            ) : (
+              <p className="text-xs text-amber-800">Crie antes a senha do app: menu, Nome, senha, letras e alarmes.</p>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => setNoReceipt(false)}>
+              Tenho o comprovante
+            </Button>
+          </div>
+        ) : (
         <div className={`rounded-2xl p-3 ${photo ? "bg-emerald-50 ring-1 ring-emerald-200" : "bg-amber-50 ring-1 ring-amber-200"}`}>
           <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
             <Receipt className="size-3.5" /> {receiving ? "Comprovante do recebimento" : "Comprovante de pagamento"}{" "}
             <span className="text-red-600">*</span>
           </p>
-          <p className="mt-0.5 text-[11px] text-slate-500">Obrigatório: foto ou print do comprovante do banco.</p>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pick} />
+          <p className="mt-0.5 text-[11px] text-slate-500">Obrigatório: foto, print ou PDF do comprovante do banco.</p>
+          <input ref={fileRef} type="file" accept={IMAGE_OR_PDF} className="hidden" onChange={pick} />
           {photo ? (
             <div className="mt-2 flex items-center gap-3">
               <img src={photo} alt="Comprovante" className="size-16 rounded-xl object-cover ring-1 ring-emerald-200" />
@@ -613,12 +730,18 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
               </Button>
             </div>
           ) : (
-            <Button size="sm" variant="secondary" className="mt-2" onClick={() => fileRef.current?.click()}>
-              <FileImage className="size-4" /> Anexar comprovante
-            </Button>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()}>
+                <FileImage className="size-4" /> Anexar comprovante
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => { setError(""); setNoReceipt(true); }}>
+                Não tenho o comprovante
+              </Button>
+            </div>
           )}
         </div>
-        {photo ? (
+        )}
+        {photo && !noReceipt ? (
           <ReceiptVerdict
             receipt={receipt}
             usedBy={usedBy}
@@ -722,6 +845,7 @@ function NewBillModal({ open, onClose, onSaved }) {
   const [pickedCategory, setPickedCategory] = useState(false);
   const { actions, bills, categoryTree: categories, customCategories } = useFinance();
   const [dupError, setDupError] = useState("");
+  const [installments, setInstallments] = useState(ONE_INSTALLMENT);
   const [form, setForm] = useState({
     creditor: "",
     category: "Moradia",
@@ -760,8 +884,10 @@ function NewBillModal({ open, onClose, onSaved }) {
       setDupError(`${duplicateMessage(dup)} Não cadastrei de novo.`);
       return;
     }
-    actions.addBill(input);
-    onSaved?.(input);
+    const parts = installmentBills(input, resolveDates(installments, input.dueDate));
+    actions.addBills(parts);
+    onSaved?.({ ...input, parts: parts.length });
+    setInstallments(ONE_INSTALLMENT);
     setPickedCategory(false);
     setForm({
       creditor: "",
@@ -830,13 +956,15 @@ function NewBillModal({ open, onClose, onSaved }) {
           </Select>
         </Field>
 
-        <Field label="Valor total (R$)">
+        <Field label={Number(installments.count) > 1 ? "Valor de cada parcela (R$)" : "Valor total (R$)"}>
           <MoneyInput required value={form.amount} placeholder="285,50" onChange={(amount) => update({ amount })} />
         </Field>
 
         <Field label="Vencimento">
           <Input type="date" value={form.dueDate} onChange={(event) => update({ dueDate: event.target.value })} />
         </Field>
+
+        <InstallmentsField className="sm:col-span-2" value={installments} firstDate={form.dueDate} onChange={setInstallments} />
 
         <Field label="Código de barras (opcional)" hint="Cole a linha digitável para copiar na hora de pagar." className="sm:col-span-2">
           <Input

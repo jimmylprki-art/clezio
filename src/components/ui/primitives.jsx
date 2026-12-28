@@ -284,7 +284,7 @@ export function Modal({ open, title, description, onClose, children, footer }) {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6">
+    <div className="fixed inset-0 z-50 m-0! flex items-end justify-center p-0 sm:items-center sm:p-6">
       <button
         type="button"
         aria-label="Fechar"

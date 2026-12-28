@@ -7,6 +7,7 @@ import { isAiEnabled, usesProxy } from "../lib/ai.js";
 import { brl, parseMoney } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
 import { Badge, Button, Field, Input, Modal, MoneyInput } from "./ui/primitives.jsx";
+import AppSettings from "./AppSettings.jsx";
 import { moneyText } from "../lib/moneyMask.js";
 
 export default function Preferences({ open, onClose }) {
@@ -76,7 +77,7 @@ export default function Preferences({ open, onClose }) {
           description={
             isNativeApp()
               ? "A partir das 09:30, mesmo com a tela desligada: 10, 7 e 1 dia antes; no vencimento e em atraso repete a cada 2 horas até 17:30, com som de despertador."
-              : "Bipe e notificação em 10, 7 e 1 dia antes e no vencimento (com o app aberto)."
+              : "Contas: 10, 7 e 1 dia antes e no vencimento. Compromissos: 3 dias antes, 1 dia antes e no dia (com o app aberto)."
           }
           checked={settings.alertsEnabled}
           onChange={(value) => actions.setSettings({ alertsEnabled: value })}
@@ -89,6 +90,7 @@ export default function Preferences({ open, onClose }) {
           onChange={() => actions.togglePrivacy()}
         />
       </div>
+      <AppSettings />
       <ExactAlarmHint />
       <PushAlarms />
 
@@ -342,7 +344,7 @@ function ExactAlarmHint() {
 
 /** Navegador / Tela de Início: alarmes por push, com a tela desligada. */
 function PushAlarms() {
-  const { user, bills, people, receivables, settings } = useFinance();
+  const { user, bills, people, receivables, events, settings } = useFinance();
   const [on, setOn] = useState(pushEnabled());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -397,7 +399,7 @@ function PushAlarms() {
               onClick={() =>
                 run(async () => {
                   await enablePush();
-                  await syncPushAlarms(settings.alertsEnabled ? { bills, people, receivables } : { bills: [], people: [] });
+                  await syncPushAlarms(settings.alertsEnabled ? { bills, people, receivables, events } : { bills: [], people: [] });
                 }, "Alarmes ligados neste aparelho.")
               }
             >

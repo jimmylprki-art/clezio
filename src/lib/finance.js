@@ -117,6 +117,7 @@ export function applyPayment(bill, amount, date = new Date(), extra = {}) {
         ...(extra.receiptId ? { receiptId: String(extra.receiptId) } : {}),
         ...(extra.paidWith ? { paidWith: String(extra.paidWith).trim().slice(0, 40) } : {}),
         ...(extra.receiptKey ? { receiptKey: String(extra.receiptKey) } : {}),
+        ...(extra.noReceipt ? { noReceipt: String(extra.noReceipt).trim().slice(0, 200) } : {}),
         ...(extra.receiptAmount > 0 ? { receiptAmount: round2(extra.receiptAmount) } : {}),
       },
     ],

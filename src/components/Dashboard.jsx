@@ -19,6 +19,8 @@ import { HOME_SECTIONS, toggleHomeSection } from "../lib/homeSections.js";
 import { dedupeStatement, parseStatement } from "../lib/importStatement.js";
 import { brl, dueLabel, momentLabel, monthLabel, parseMoney, pct } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
+import { eventWhen, upcomingEvents } from "../lib/events.js";
+import EventModal from "./EventModal.jsx";
 import { agendaItems, dailyBrief, monthRing, weekStrip } from "../lib/agenda.js";
 import {
   Badge,
@@ -34,7 +36,7 @@ import {
 } from "./ui/primitives.jsx";
 
 export default function Dashboard({ onAsk, onNavigate }) {
-  const { snapshot, buckets, cards, totals, settings, expenses, actions, bills } = useFinance();
+  const { snapshot, buckets, cards, totals, settings, expenses, actions, bills, events } = useFinance();
   const recent = snapshot.expenses.slice(0, 3);
   const [buyDraft, setBuyDraft] = useState("");
   const buyAmount = parseMoney(buyDraft) ?? 0;
@@ -58,7 +60,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
     <div className="space-y-4">
       {show("brief") ? <BriefBubble bills={bills} onOpenChat={() => onNavigate("assistant")} /> : null}
       {show("ring") ? <RingCard snapshot={snapshot} bills={bills} /> : null}
-      {show("agenda") ? <Agenda bills={bills} onNavigate={onNavigate} /> : null}
+      {show("agenda") ? <Agenda bills={bills} events={events} onNavigate={onNavigate} /> : null}
 
       {show("quick") ? (
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -487,11 +489,15 @@ function RingCard({ snapshot, bills }) {
   );
 }
 
-/** Agenda: faixa da semana + contas em aberto em ordem de urgência. */
-function Agenda({ bills, onNavigate }) {
+/** Agenda: faixa da semana, compromissos e contas em aberto em ordem de urgência. */
+function Agenda({ bills, events, onNavigate }) {
+  const [eventForm, setEventForm] = useState(null);
   const [day, setDay] = useState(null);
   const [showOverdue, setShowOverdue] = useState(false);
   const strip = weekStrip(bills);
+  const nextEvents = upcomingEvents(events);
+  const shownEvents = day ? nextEvents.filter((event) => event.date === day) : nextEvents.slice(0, 4);
+  const eventDays = new Set(nextEvents.map((event) => event.date));
   const all = agendaItems(bills);
   // Muitas vencidas empurravam o resto da tela: viram uma linha só, que abre ao tocar.
   const overdue = all.filter((item) => item.tone === "overdue");
@@ -509,8 +515,8 @@ function Agenda({ bills, onNavigate }) {
         icon={CalendarDays}
         title="Agenda"
         action={
-          <Button size="sm" variant="ghost" onClick={() => onNavigate("bills")}>
-            Ver mês <ArrowRight className="size-3.5" />
+          <Button size="sm" variant="secondary" onClick={() => setEventForm(day ? { date: day } : {})}>
+            <Plus className="size-3.5" /> Compromisso
           </Button>
         }
       />
@@ -528,11 +534,32 @@ function Agenda({ bills, onNavigate }) {
             >
               <span className={`text-[11px] ${selected || index === 0 ? "text-white/70" : "text-slate-400"}`}>{WEEKDAY_SHORT[entry.date.getDay()]}</span>
               <span className="text-base font-bold">{entry.date.getDate()}</span>
-              <span className={`mt-0.5 size-1.5 rounded-full ${entry.count ? (selected || index === 0 ? "bg-white" : "bg-red-500") : "bg-transparent"}`} aria-hidden />
+              <span className={`mt-0.5 size-1.5 rounded-full ${entry.count || eventDays.has(entry.iso) ? (selected || index === 0 ? "bg-white" : "bg-red-500") : "bg-transparent"}`} aria-hidden />
             </button>
           );
         })}
       </div>
+
+      {shownEvents.length ? (
+        <ul className="mb-2 space-y-2">
+          {shownEvents.map((event) => (
+            <li key={event.id}>
+              <button
+                type="button"
+                onClick={() => setEventForm(event)}
+                className="flex w-full items-center gap-3 rounded-2xl bg-white px-3 py-3 text-left ring-1 ring-primary/10"
+              >
+                <CalendarDays className="size-5 shrink-0 text-primary" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-primary-dark">{event.title}</span>
+                  <span className="block text-xs text-slate-500 first-letter:uppercase">{eventWhen(event)}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {eventForm ? <EventModal initial={eventForm} onClose={() => setEventForm(null)} /> : null}
 
       {grouped ? (
         <button
@@ -550,7 +577,7 @@ function Agenda({ bills, onNavigate }) {
         </button>
       ) : null}
 
-      {items.length === 0 && grouped ? null : items.length === 0 ? (
+      {items.length === 0 && (grouped || shownEvents.length) ? null : items.length === 0 ? (
         <EmptyState
           icon={CalendarDays}
           title={day ? "Nada vence nesse dia" : "Nenhuma conta em aberto"}

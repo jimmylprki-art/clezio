@@ -87,6 +87,7 @@ export function normalizeReceivable(input) {
     notes: String(input?.notes ?? "").slice(0, 500),
     payments: Array.isArray(input?.payments) ? input.payments : [],
     customCategoryId: input?.customCategoryId ?? null,
+    photoId: input?.photoId ? String(input.photoId) : null,
     extra: input?.extra && typeof input.extra === "object" ? input.extra : {},
     barcode: "",
     alertsSent: {},

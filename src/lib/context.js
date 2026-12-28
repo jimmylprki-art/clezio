@@ -6,6 +6,7 @@
  * "recalcule" errado e reduz o que sai do dispositivo.
  */
 import { billRemaining, billStatus, cardAvailable } from "./finance.js";
+import { upcomingEvents } from "./events.js";
 import { monthLabel, todayISO } from "./format.js";
 import { personSummary, recurrenceLabel } from "./team.js";
 
@@ -57,6 +58,7 @@ export function summarizeForAI(state, snapshot, buckets) {
       status: billStatus(bill),
       observacoes: bill.notes || null,
     })),
+    compromissos: upcomingEvents(state.events).slice(0, 30).map(({ title, date, time, notes }) => ({ titulo: title, data: date, hora: time || null, observacoes: notes || null })),
     // Sem isto a IA dizia que um boleto do ano que vem "não está cadastrado".
     boletosDeOutrosMeses: otherBills(state, snapshot),
     gastos: snapshot.expenses.map((expense) => ({

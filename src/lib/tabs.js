@@ -21,3 +21,12 @@ export const isAccountSection = (id) => ACCOUNT_SECTIONS.some((section) => secti
 export const MONTH_TABS = new Set(["accounts"]);
 
 export const tabById = (id) => TABS.find((tab) => tab.id === id) ?? TABS[0];
+
+/** Partes que a pessoa pode esconder se não usa. Início, Secretário e Boletos ficam sempre. */
+export const HIDEABLE_PARTS = [
+  { id: "cards", label: "Cartões" },
+  { id: "categories", label: "Contas (categorias)" },
+  { id: "team", label: "Pix e equipe" },
+];
+export const normalizeHiddenParts = (value) =>
+  Array.isArray(value) ? HIDEABLE_PARTS.map((part) => part.id).filter((id) => value.includes(id)) : [];

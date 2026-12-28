@@ -72,3 +72,8 @@
     min-width: 0;
   }
 }
+
+/* Letras e ícones maiores (Preferências): amplia tudo junto, inclusive janelas. */
+html:has(.big-text) body {
+  zoom: 1.15;
+}

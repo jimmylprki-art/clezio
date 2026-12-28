@@ -6,6 +6,10 @@ import { normalizeCustomCategory, normalizeReceivable } from "../lib/customCateg
  * recarrega a árvore inteira quando um normalizador muda.
  */
 import manifesto from "../data/manifesto.json";
+import { normalizeEvent } from "../lib/events.js";
+import { normalizeInstallment } from "../lib/installments.js";
+import { normalizePin } from "../lib/pin.js";
+import { normalizeHiddenParts } from "../lib/tabs.js";
 import { normalizeHomeHidden } from "../lib/homeSections.js";
 import { currentMonthKey, parseDay, round2, toISODay, uid } from "../lib/format.js";
 import {
@@ -67,6 +71,9 @@ export function normalizeBill(bill) {
     externalMeta: bill.externalMeta && typeof bill.externalMeta === "object" ? bill.externalMeta : null,
     // Item de uma categoria criada pela pessoa: id da categoria e os campos dela.
     customCategoryId: bill.customCategoryId ?? null,
+    // Foto da conta (nota, recibo), guardada no servidor como os comprovantes.
+    photoId: bill.photoId ? String(bill.photoId) : null,
+    installment: normalizeInstallment(bill.installment),
     extra: bill.extra && typeof bill.extra === "object" ? bill.extra : {},
   };
 }
@@ -129,6 +136,7 @@ export function createInitialState({ seeded = true } = {}) {
     people: [],
     customCategories: [],
     receivables: [],
+    events: [],
     settings: {
       income: 0,
       privacyMode: false,
@@ -136,6 +144,11 @@ export function createInitialState({ seeded = true } = {}) {
       activeMonth: currentMonthKey(),
       budgets: {},
       homeHidden: [],
+      hiddenParts: [],
+      appName: "",
+      bigText: false,
+      pin: null,
+      lockOnOpen: false,
       seededOn: toISODay(),
     },
   };
@@ -163,11 +176,16 @@ export function hydrate(raw) {
     people: Array.isArray(raw.people) ? raw.people.map((person) => normalizePerson(person)) : [],
     customCategories: Array.isArray(raw.customCategories) ? raw.customCategories.map(normalizeCustomCategory) : [],
     receivables: Array.isArray(raw.receivables) ? raw.receivables.map(normalizeReceivable) : [],
+    events: Array.isArray(raw.events) ? raw.events.map(normalizeEvent) : [],
     settings: {
       ...base.settings,
       ...(raw.settings ?? {}),
       budgets: { ...(raw.settings?.budgets ?? {}) },
       homeHidden: normalizeHomeHidden(raw.settings?.homeHidden),
+      hiddenParts: normalizeHiddenParts(raw.settings?.hiddenParts),
+      appName: String(raw.settings?.appName ?? "").slice(0, 24),
+      pin: normalizePin(raw.settings?.pin),
+      lockOnOpen: Boolean(raw.settings?.lockOnOpen && normalizePin(raw.settings?.pin)),
       activeMonth: raw.settings?.activeMonth ?? base.settings.activeMonth,
     },
   };
