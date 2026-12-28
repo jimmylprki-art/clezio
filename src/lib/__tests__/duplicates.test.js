@@ -66,8 +66,9 @@ describe("duplicidade pelo OCR (leituras diferentes do mesmo boleto)", () => {
     expect(findDuplicateBill(bills, { creditor: "?", totalAmount: 1, dueDate: "2030-01-01", barcode: wrong })?.reason).toBe("barcode");
   });
   it("dois boletos com códigos bem diferentes não são duplicados, mesmo com valor e data iguais", () => {
-    const other = "34191" + "9".repeat(39);
-    const list = [{ id: "x", creditor: "Escola", totalAmount: 500, dueDate: "2026-12-10", barcode: BARCODE }];
+    // Os dois passam no dígito verificador; código inválido foi lido errado e não vale como prova.
+    const other = "836400000011331201380002812884627116080136181551";
+    const list = [{ id: "x", creditor: "Escola", totalAmount: 500, dueDate: "2026-12-10", barcode: "00190500954014481606906809350314337370000000100" }];
     expect(findDuplicateBill(list, { creditor: "Escola", totalAmount: 500, dueDate: "2026-12-10", barcode: other })).toBeNull();
   });
   it("gasto pela foto: mesmo valor, dia e descrição", () => {

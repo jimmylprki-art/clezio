@@ -26,7 +26,7 @@ import {
   Card,
   EmptyState,
   Field,
-  Input,
+  MoneyInput,
   Modal,
   Money,
   ProgressBar,
@@ -78,7 +78,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
         <SectionHeading icon={Sparkles} title="Posso comprar?" hint="Resposta auditável sobre a sua renda e os compromissos do mês." />
         <form className="flex flex-col gap-2 sm:flex-row sm:items-end" onSubmit={(event) => event.preventDefault()}>
           <Field label="Valor da compra (R$)" htmlFor="buy" className="flex-1">
-            <Input id="buy" inputMode="decimal" placeholder="Ex.: 350,00" value={buyDraft} onChange={(event) => setBuyDraft(event.target.value)} />
+            <MoneyInput id="buy" placeholder="Ex.: 350,00" value={buyDraft} onChange={setBuyDraft} />
           </Field>
         </form>
         {buyResult ? (
@@ -347,13 +347,7 @@ function Thermometer({ buckets, income, onIncome }) {
           }}
         >
           <Field label="Renda mensal (R$)" htmlFor="income" className="flex-1">
-            <Input
-              id="income"
-              inputMode="decimal"
-              placeholder="Ex.: 5200,00"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-            />
+            <MoneyInput id="income" placeholder="Ex.: 5.200,00" value={draft} onChange={setDraft} />
           </Field>
           <Button type="submit" className="sm:w-32">
             Calcular

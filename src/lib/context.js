@@ -9,6 +9,23 @@ import { billRemaining, billStatus, cardAvailable } from "./finance.js";
 import { monthLabel, todayISO } from "./format.js";
 import { personSummary, recurrenceLabel } from "./team.js";
 
+/** Boletos fora do mês em tela que vão para a IA: em aberto primeiro, no máximo estes. */
+const MAX_OTHER_BILLS = 120;
+
+function otherBills(state, snapshot) {
+  const shown = new Set(snapshot.bills.map((bill) => bill.id));
+  const rest = (state.bills ?? []).filter((bill) => !shown.has(bill.id));
+  const open = rest.filter((bill) => billRemaining(bill) > 0).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const paid = rest.filter((bill) => billRemaining(bill) <= 0).sort((a, b) => b.dueDate.localeCompare(a.dueDate));
+  return [...open, ...paid].slice(0, MAX_OTHER_BILLS).map((bill) => ({
+    credor: bill.creditor,
+    total: bill.totalAmount,
+    saldo: billRemaining(bill),
+    vencimento: bill.dueDate,
+    status: billStatus(bill),
+  }));
+}
+
 export function summarizeForAI(state, snapshot, buckets) {
   return {
     hoje: todayISO(),
@@ -40,6 +57,8 @@ export function summarizeForAI(state, snapshot, buckets) {
       status: billStatus(bill),
       observacoes: bill.notes || null,
     })),
+    // Sem isto a IA dizia que um boleto do ano que vem "não está cadastrado".
+    boletosDeOutrosMeses: otherBills(state, snapshot),
     gastos: snapshot.expenses.map((expense) => ({
       descricao: expense.description,
       valor: expense.amount,

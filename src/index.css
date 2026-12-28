@@ -65,3 +65,10 @@
     padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
   }
 }
+
+/* Nome comprido dentro de grade não pode alargar a página no celular. */
+@layer base {
+  .grid > * {
+    min-width: 0;
+  }
+}

@@ -115,10 +115,21 @@ export function applyPayment(bill, amount, date = new Date(), extra = {}) {
         date: stamp,
         amount: round2(value),
         ...(extra.receiptId ? { receiptId: String(extra.receiptId) } : {}),
+        ...(extra.receiptKey ? { receiptKey: String(extra.receiptKey) } : {}),
         ...(extra.receiptAmount > 0 ? { receiptAmount: round2(extra.receiptAmount) } : {}),
       },
     ],
   };
+}
+
+/** A fatura do cartão no formato de um boleto, para usar a mesma tela de baixa. */
+export const cardAsBill = (card) => ({ id: card.id, creditor: card.name, totalAmount: card.used, paidAmount: 0, payments: [] });
+
+/** Pagar a fatura devolve o limite: o "usado" cai pelo valor pago, nunca abaixo de zero. */
+export function applyCardPayment(card, amount, date = new Date(), extra = {}) {
+  const paid = applyPayment(cardAsBill(card), amount, date, extra);
+  if (!paid.payments.length) return card;
+  return { ...card, used: billRemaining(paid), payments: [...(card.payments ?? []), ...paid.payments] };
 }
 
 /** Baixas de um boleto. Boleto pago antes do histórico vira uma entrada sem data. */

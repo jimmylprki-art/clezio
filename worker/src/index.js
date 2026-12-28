@@ -66,14 +66,15 @@ const today = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 1
 const extractionPrompt = () => `Leia este documento financeiro brasileiro (boleto, fatura, comprovante ou nota) e extraia os campos.
 Hoje é ${today()}.
 Se o documento trouxer vencimento sem ano, assuma o ano corrente e, se a data já passou mais de 6 meses, o próximo ano.
-Categorias permitidas: Moradia, Alimentação, Transporte, Saúde, Lazer, Cartão de Crédito, Despesas Extras, Equipe.
-Se houver linha digitável ou código de barras de boleto, copie TODOS os números em "barcode" (só dígitos, 47 ou 48 números).
+Categorias permitidas: Moradia, Alimentação, Transporte, Saúde, Lazer, Cartão de Crédito, Despesas Extras, Equipe, Fornecedores.
+Se houver linha digitável ou código de barras de boleto, copie TODOS os números em "barcode" (só dígitos, 47 ou 48 números). Se não conseguir ler todos, deixe "barcode" de fora.
 Responda APENAS com JSON: {"kind":"bill"|"expense","creditor","description","amount","dueDate":"AAAA-MM-DD","barcode","category","subcategory","confidence","notes"}.
 Se algum campo estiver ilegível, deixe de fora e explique em "notes". Nunca invente valor.`;
 
 const receiptPrompt = () => `Este é um comprovante de pagamento brasileiro (Pix, boleto pago, transferência). Hoje é ${today()}.
 Extraia o valor EFETIVAMENTE PAGO (com juros e multa, se houver), não o valor original do documento.
-Responda APENAS com JSON: {"amount", "paidAt":"AAAA-MM-DD", "payee", "notes"}.
+Responda APENAS com JSON: {"isReceipt": true|false, "amount", "paidAt":"AAAA-MM-DD", "payee", "notes"}.
+"isReceipt" só é true se a imagem mostra um pagamento JÁ FEITO; boleto a pagar, nota, foto qualquer ou agendamento é false. "payee" é quem recebeu.
 Se não for um comprovante ou o valor estiver ilegível, deixe "amount" de fora e explique em "notes". Nunca invente valor.`;
 
 export function providerOrder(env) {

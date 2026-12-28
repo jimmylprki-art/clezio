@@ -111,6 +111,8 @@ export function normalizeCard(card) {
     used: round2(card.used ?? 0),
     closingDay: dayOfMonth(card.closingDay, 1),
     dueDay: dayOfMonth(card.dueDay, 10),
+    // Faturas pagas (com comprovante): cada uma devolveu limite ao cartão.
+    payments: Array.isArray(card.payments) ? card.payments : [],
   };
 }
 

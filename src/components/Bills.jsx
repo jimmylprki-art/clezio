@@ -6,6 +6,7 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  ClipboardPaste,
   Copy,
   FileImage,
   Loader2,
@@ -22,16 +23,17 @@ import {
   billRemaining,
   billStatus,
   isBillSettled,
-  manifesto,
   paymentHistory,
 } from "../lib/finance.js";
-import { brl, dayLabel, dueLabel, daysUntil, monthLabel, parseMoney, round2, todayISO } from "../lib/format.js";
+import { brl, dayLabel, dueLabel, daysUntil, monthKeyOf, monthLabel, parseMoney, round2, todayISO } from "../lib/format.js";
 import { isTeamBill } from "../lib/team.js";
 import { DUE_CARD, DUE_TEXT, barcodeLooksValid, cleanBarcode, dueTone, formatBarcode } from "../lib/due.js";
 import { compressImage, getReceipt, uploadReceipt } from "../lib/receipts.js";
 import { duplicateMessage, findDuplicateBill } from "../lib/duplicates.js";
 import { moneyText } from "../lib/moneyMask.js";
-import { checkReceipt, readAmount } from "../lib/receiptCheck.js";
+import { NEEDS_CONFIRM, checkReceipt, photoKey, receiptUsedBy } from "../lib/receiptCheck.js";
+import { barcodeIsValid } from "../lib/barcodeCheck.js";
+import { customCategoryIdFor } from "../lib/customCategories.js";
 import { readReceipt } from "../lib/ai.js";
 import { useFinance } from "../state/financeContext.js";
 import {
@@ -80,6 +82,7 @@ export default function Bills({ openNew = false }) {
   const pool = (id) => (id === "team" ? snapshot.bills : visible);
   const [payTarget, setPayTarget] = useState(null);
   const [creating, setCreating] = useState(() => Boolean(openNew));
+  const [saved, setSaved] = useState(null);
 
   const bills = useMemo(
     () => (filter === "team" ? snapshot.bills : visible).filter((bill) => matchesFilter(bill, filter)),
@@ -119,6 +122,20 @@ export default function Bills({ openNew = false }) {
         }))}
       />
 
+      {saved ? (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
+          <span className="flex items-center gap-1.5">
+            <CheckCircle2 className="size-4 shrink-0" /> Boleto salvo: {saved.creditor}, {brl(saved.totalAmount)}.
+            {monthKeyOf(saved.dueDate) !== activeMonth ? ` Vence em ${monthLabel(monthKeyOf(saved.dueDate))}.` : ""}
+          </span>
+          {monthKeyOf(saved.dueDate) !== activeMonth ? (
+            <Button size="sm" variant="secondary" onClick={() => actions.setActiveMonth(monthKeyOf(saved.dueDate))}>
+              Ver esse mês
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
       {teamCount > 0 && filter !== "team" ? (
         <label className="flex items-center gap-2 px-1 text-xs font-semibold text-slate-500">
           <input type="checkbox" className="size-4 accent-primary" checked={hideTeam} onChange={(event) => setHideTeam(event.target.checked)} />
@@ -152,7 +169,7 @@ export default function Bills({ openNew = false }) {
       )}
 
       <PaymentModal key={payTarget?.id ?? "none"} bill={payTarget} onClose={() => setPayTarget(null)} />
-      <NewBillModal open={creating} onClose={() => setCreating(false)} />
+      <NewBillModal open={creating} onClose={() => setCreating(false)} onSaved={setSaved} />
     </div>
   );
 }
@@ -204,6 +221,29 @@ export function ReceiptChips({ bill }) {
   );
 }
 
+/** Cola da área de transferência; se o navegador não deixar, avisa para segurar o dedo no campo. */
+function PasteButton({ onPaste }) {
+  const [failed, setFailed] = useState(false);
+  const paste = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      const digits = cleanBarcode(text);
+      setFailed(!digits);
+      if (digits) onPaste(digits);
+    } catch {
+      setFailed(true);
+    }
+  };
+  return (
+    <div className="mt-1.5 flex items-center gap-2">
+      <Button type="button" size="sm" variant="secondary" onClick={paste}>
+        <ClipboardPaste className="size-3.5" /> Colar código
+      </Button>
+      {failed ? <span className="text-[11px] text-amber-700">Não achei um código copiado. Copie e tente de novo, ou segure o dedo no campo.</span> : null}
+    </div>
+  );
+}
+
 /** Código de barras do boleto: copiar para pagar no app do banco, ou colar um novo. */
 export function BarcodeBox({ bill, onSave }) {
   const [editing, setEditing] = useState(false);
@@ -232,6 +272,7 @@ export function BarcodeBox({ bill, onSave }) {
           placeholder="Cole ou digite a linha digitável"
           onChange={(event) => setDraft(event.target.value)}
         />
+        <PasteButton onPaste={setDraft} />
         <div className="flex items-center justify-between gap-2">
           <span className={`text-[11px] ${digits && !barcodeLooksValid(digits) ? "text-amber-600" : "text-slate-400"}`}>
             {digits ? `${digits.length} números${barcodeLooksValid(digits) ? "" : " · boleto tem 47 ou 48"}` : "Só os números contam"}
@@ -268,6 +309,7 @@ export function BarcodeBox({ bill, onSave }) {
       <Barcode className="size-4 shrink-0 text-slate-400" />
       <p className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-600" title={formatBarcode(code)}>
         {formatBarcode(code)}
+        {barcodeIsValid(code) ? null : <span className="block font-sans text-amber-700">Confira: lido errado</span>}
       </p>
       {onSave ? (
         <button type="button" className="text-[11px] font-semibold text-slate-400 hover:text-primary" onClick={() => { setDraft(formatBarcode(code)); setEditing(true); }}>
@@ -369,7 +411,8 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
  */
 export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
   const receiving = mode === "receive";
-  const { actions } = useFinance();
+  const isCard = mode === "card";
+  const { actions, bills, receivables, cards } = useFinance();
   const [value, setValue] = useState(() => (bill ? moneyText(billRemaining(bill)) : ""));
   const [photo, setPhoto] = useState(null);
   // Leitura do valor no comprovante: null (sem foto), { reading: true } ou { amount, failed }.
@@ -385,8 +428,23 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
   const remaining = billRemaining(bill);
   const parsed = round2(parseMoney(value) ?? 0);
   const willSettle = parsed >= remaining - 0.005;
-  const verdict = receipt && !receipt.reading ? checkReceipt({ read: receipt.amount, typed: parsed, remaining }) : null;
-  const valueOk = verdict && (verdict.status === "match" || verdict.status === "interest" || (verdict.status === "unknown" && manualOk));
+  const key = photo ? photoKey(photo) : "";
+  const usedBy = receiptUsedBy([...bills, ...receivables, ...cards], key);
+  const verdict =
+    receipt && !receipt.reading
+      ? checkReceipt({
+          read: receipt.amount,
+          typed: parsed,
+          remaining,
+          answered: !receipt.failed,
+          isReceipt: receipt.isReceipt,
+          payee: receipt.payee,
+          // Recebimento cai na conta da própria pessoa, e a fatura sai no nome do banco.
+          creditor: receiving || isCard ? "" : bill.creditor,
+        })
+      : null;
+  const valueOk =
+    verdict && !usedBy && (verdict.status === "match" || verdict.status === "interest" || (NEEDS_CONFIRM.has(verdict.status) && manualOk));
   const ready = parsed > 0 && Boolean(photo) && Boolean(valueOk) && !busy;
 
   const pick = async (event) => {
@@ -406,8 +464,12 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
     const token = ++readToken.current;
     setReceipt({ reading: true });
     try {
-      const result = await readReceipt(data);
-      if (token === readToken.current) setReceipt({ amount: readAmount(result?.amount), failed: false });
+      const result = await readReceipt(data, {
+        onWait: (seconds) => token === readToken.current && setReceipt({ reading: true, waiting: seconds }),
+      });
+      if (token === readToken.current) {
+        setReceipt({ amount: result?.amount ?? null, isReceipt: result?.isReceipt, payee: result?.payee ?? "", failed: false });
+      }
     } catch {
       if (token === readToken.current) setReceipt({ amount: null, failed: true });
     }
@@ -428,8 +490,8 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
     setError("");
     try {
       const receiptId = await uploadReceipt(photo);
-      const pay = receiving ? actions.receivePayment : actions.payBill;
-      pay(bill.id, parsed, { receiptId, receiptAmount: verdict?.amount ?? null });
+      const pay = isCard ? actions.payCard : receiving ? actions.receivePayment : actions.payBill;
+      pay(bill.id, parsed, { receiptId, receiptKey: key, receiptAmount: verdict?.amount ?? null });
       onClose();
     } catch (err) {
       setError(err?.message || "Não consegui enviar o comprovante.");
@@ -458,7 +520,7 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
       <form onSubmit={submit} className="space-y-4">
         <Field
           label={receiving ? "Valor recebido (R$)" : "Valor da baixa (R$)"}
-          hint={receiving ? "Recebimento parcial mantém o lembrete até zerar." : "Baixa parcial mantém o alarme ativo até zerar o saldo."}
+          hint={isCard ? "O valor pago volta para o limite do cartão." : receiving ? "Recebimento parcial mantém o lembrete até zerar." : "Baixa parcial mantém o alarme ativo até zerar o saldo."}
         >
           <MoneyInput autoFocus value={value} onChange={setValue} />
         </Field>
@@ -485,10 +547,12 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
             <span>Saldo depois</span>
             <span className="font-semibold">{brl(Math.max(0, remaining - parsed))}</span>
           </p>
-          <p className="mt-2 flex items-center gap-1 text-[11px]">
-            <CalendarClock className="size-3" />
-            {willSettle ? "Quitação total: o alarme é desligado." : "Parcial: o alarme segue ativo."}
-          </p>
+          {isCard ? null : (
+            <p className="mt-2 flex items-center gap-1 text-[11px]">
+              <CalendarClock className="size-3" />
+              {willSettle ? "Quitação total: o alarme é desligado." : "Parcial: o alarme segue ativo."}
+            </p>
+          )}
         </div>
 
         <div className={`rounded-2xl p-3 ${photo ? "bg-emerald-50 ring-1 ring-emerald-200" : "bg-amber-50 ring-1 ring-amber-200"}`}>
@@ -514,6 +578,8 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
         {photo ? (
           <ReceiptVerdict
             receipt={receipt}
+            usedBy={usedBy}
+            creditor={bill.creditor}
             verdict={verdict}
             typed={parsed}
             manualOk={manualOk}
@@ -531,11 +597,21 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
 }
 
 /** Resultado da conferência do valor do comprovante. */
-function ReceiptVerdict({ receipt, verdict, typed, manualOk, onManualOk, onUseAmount, onSwap }) {
+function ReceiptVerdict({ receipt, usedBy, creditor, verdict, typed, manualOk, onManualOk, onUseAmount, onSwap }) {
+  if (usedBy) {
+    return (
+      <div role="alert" className="rounded-2xl bg-red-50 p-3 text-xs text-red-700 ring-1 ring-red-200">
+        <p className="font-semibold">Este comprovante já foi usado em {usedBy.creditor ?? usedBy.name}. Anexe o comprovante desta conta.</p>
+        <Button size="sm" variant="secondary" className="mt-2" onClick={onSwap}>
+          Trocar comprovante
+        </Button>
+      </div>
+    );
+  }
   if (!receipt || receipt.reading) {
     return (
       <p className="flex items-center gap-2 rounded-2xl bg-slate-50 p-3 text-xs font-semibold text-slate-600">
-        <Loader2 className="size-4 animate-spin" /> Conferindo o valor no comprovante…
+        <Loader2 className="size-4 animate-spin" /> {receipt?.waiting ? `A IA gratuita pediu uma pausa. Confiro de novo em ${receipt.waiting} segundos…` : "Conferindo o comprovante…"}
       </p>
     );
   }
@@ -551,6 +627,16 @@ function ReceiptVerdict({ receipt, verdict, typed, manualOk, onManualOk, onUseAm
       <p className="rounded-2xl bg-emerald-50 p-3 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
         Comprovante de {brl(verdict.amount)}: inclui {brl(verdict.extra)} de juros ou multa. A baixa quita o boleto.
       </p>
+    );
+  }
+  if (verdict?.status === "not_receipt") {
+    return (
+      <div role="alert" className="rounded-2xl bg-red-50 p-3 text-xs text-red-700 ring-1 ring-red-200">
+        <p className="font-semibold">Esta foto não parece um comprovante de pagamento. A baixa só sai com o comprovante do banco.</p>
+        <Button size="sm" variant="secondary" className="mt-2" onClick={onSwap}>
+          Trocar comprovante
+        </Button>
+      </div>
     );
   }
   if (verdict?.status === "mismatch") {
@@ -575,20 +661,23 @@ function ReceiptVerdict({ receipt, verdict, typed, manualOk, onManualOk, onUseAm
       <p className="font-semibold">
         {receipt.failed
           ? "Não consegui conferir o comprovante agora (sem conexão com a IA)."
-          : "Não consegui ler o valor neste comprovante."}
+          : verdict?.status === "other_payee"
+            ? `O comprovante é de ${brl(verdict.amount)} para ${verdict.payee}, e esta conta é de ${creditor}.`
+            : verdict?.status === "interest_high"
+              ? `O comprovante é de ${brl(verdict.amount)}, ${brl(verdict.extra)} a mais que a conta.`
+              : "É um comprovante, mas não consegui ler o valor."}
       </p>
       <label className="mt-2 flex items-center gap-2 font-semibold">
         <input type="checkbox" className="size-4" checked={manualOk} onChange={(event) => onManualOk(event.target.checked)} />
-        Conferi: o comprovante é de {brl(typed)}
+        {verdict?.status === "unknown" ? `Conferi: o comprovante é de ${brl(typed)}` : "Conferi: é desta conta mesmo"}
       </label>
     </div>
   );
 }
 
-function NewBillModal({ open, onClose }) {
-  const { actions, bills } = useFinance();
+function NewBillModal({ open, onClose, onSaved }) {
+  const { actions, bills, categoryTree: categories, customCategories } = useFinance();
   const [dupError, setDupError] = useState("");
-  const categories = manifesto.initialData.categories;
   const [form, setForm] = useState({
     creditor: "",
     category: "Moradia",
@@ -607,7 +696,10 @@ function NewBillModal({ open, onClose }) {
   const submit = (event) => {
     event.preventDefault();
     const amount = round2(parseMoney(form.amount) ?? 0);
-    if (!form.creditor.trim() || amount <= 0) return;
+    if (!form.creditor.trim() || amount <= 0 || !form.dueDate) {
+      setDupError(!form.creditor.trim() ? "Falta o beneficiário." : amount <= 0 ? "Falta o valor." : "Falta o vencimento.");
+      return;
+    }
 
     const input = {
       creditor: form.creditor.trim(),
@@ -617,13 +709,15 @@ function NewBillModal({ open, onClose }) {
       dueDate: form.dueDate,
       notes: form.notes.trim(),
       barcode: cleanBarcode(form.barcode),
+      customCategoryId: customCategoryIdFor(customCategories, form.category),
     };
     const dup = findDuplicateBill(bills, input);
     if (dup) {
-      setDupError(duplicateMessage(dup));
+      setDupError(`${duplicateMessage(dup)} Não cadastrei de novo.`);
       return;
     }
     actions.addBill(input);
+    onSaved?.(input);
     setForm({
       creditor: "",
       category: "Moradia",
@@ -700,6 +794,7 @@ function NewBillModal({ open, onClose }) {
             placeholder="23793.38128 60000.000003 …"
             onChange={(event) => update({ barcode: event.target.value })}
           />
+          <PasteButton onPaste={(barcode) => update({ barcode })} />
         </Field>
 
         <Field label="Observações" className="sm:col-span-2">
@@ -707,7 +802,7 @@ function NewBillModal({ open, onClose }) {
         </Field>
         {dupError ? (
           <p role="alert" className="rounded-2xl bg-red-50 p-3 text-xs font-semibold text-red-700 ring-1 ring-red-200 sm:col-span-2">
-            {dupError} Não cadastrei de novo.
+            {dupError}
           </p>
         ) : null}
       </form>
