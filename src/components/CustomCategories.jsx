@@ -303,7 +303,7 @@ function ItemModal({ category, onClose }) {
     if (photo) {
       setBusy(true);
       try {
-        photoId = await uploadReceipt(photo);
+        photoId = await uploadReceipt(photo, { kind: "photo", creditor: input.creditor, category: category.name });
       } catch (err) {
         setBusy(false);
         return setError(err?.message || "Não consegui guardar a foto.");

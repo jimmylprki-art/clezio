@@ -227,9 +227,9 @@ export default function Bills({ openNew = false, focusSearch = false }) {
 }
 
 /** Manda o comprovante pelo WhatsApp ou outro app; sem isso no aparelho, baixa a imagem. */
-async function sendReceipt(photo) {
+export async function sendReceipt(photo, name = "comprovante.jpg") {
   const blob = await (await fetch(photo)).blob();
-  const file = new File([blob], "comprovante.jpg", { type: blob.type || "image/jpeg" });
+  const file = new File([blob], name, { type: blob.type || "image/jpeg" });
   if (navigator.canShare?.({ files: [file] })) {
     await navigator.share({ files: [file] }).catch((error) => {
       if (error?.name !== "AbortError") throw error;
@@ -244,7 +244,7 @@ async function sendReceipt(photo) {
 }
 
 /** Abre a foto de um comprovante guardado no servidor. */
-export function ReceiptViewer({ receiptId, title = "Comprovante", onClose }) {
+export function ReceiptViewer({ receiptId, title = "Comprovante", fileName, onClose }) {
   const [photo, setPhoto] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -261,7 +261,7 @@ export function ReceiptViewer({ receiptId, title = "Comprovante", onClose }) {
     <Modal open={Boolean(receiptId)} title={title} onClose={onClose}>
       {photo ? (
         <>
-          <Button className="w-full" onClick={() => sendReceipt(photo).catch(() => setError("Não consegui enviar. Segure o dedo na imagem para salvar."))}>
+          <Button className="w-full" onClick={() => sendReceipt(photo, fileName).catch(() => setError("Não consegui enviar. Segure o dedo na imagem para salvar."))}>
             <Send className="size-4" /> Enviar
           </Button>
           {error ? <p className="text-xs font-semibold text-red-600">{error}</p> : null}
@@ -614,7 +614,16 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
     setBusy(true);
     setError("");
     try {
-      const receiptId = await uploadReceipt(photo);
+      const receiptId = await uploadReceipt(photo, {
+        kind: "payment",
+        direction: receiving ? "receive" : "pay",
+        creditor: bill.creditor,
+        category: bill.category,
+        amount: parsed,
+        date: todayISO(),
+        paidWith: paidWith.trim(),
+        billId: bill.id,
+      });
       pay(bill.id, parsed, { receiptId, receiptKey: key, paidWith: paidWith.trim(), receiptAmount: verdict?.amount ?? null });
       onClose();
     } catch (err) {
