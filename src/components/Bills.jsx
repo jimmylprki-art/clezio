@@ -227,7 +227,7 @@ export default function Bills({ openNew = false, focusSearch = false }) {
 }
 
 /** Manda o comprovante pelo WhatsApp ou outro app; sem isso no aparelho, baixa a imagem. */
-export async function sendReceipt(photo, name = "comprovante.jpg") {
+async function sendReceipt(photo, name = "comprovante.jpg") {
   const blob = await (await fetch(photo)).blob();
   const file = new File([blob], name, { type: blob.type || "image/jpeg" });
   if (navigator.canShare?.({ files: [file] })) {
