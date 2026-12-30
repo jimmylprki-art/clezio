@@ -46,7 +46,7 @@ export default function CustomCategories() {
       <div className="mb-3 flex items-center justify-between gap-3">
         <div>
           <h2 className="text-[15px] font-bold text-primary-dark">Suas categorias</h2>
-          <p className="text-[11px] text-slate-500">Crie com o nome que quiser e monte os campos de cada uma.</p>
+          <p className="text-xs text-slate-500">Crie com o nome que quiser e monte os campos de cada uma.</p>
         </div>
         <Button size="sm" onClick={() => setEditing("new")}>
           <FolderPlus className="size-4" /> Nova categoria
@@ -128,7 +128,7 @@ function CategoryCard({ category, items, onEdit }) {
             )}
             <span className="truncate">{category.name}</span>
           </p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
             <Badge tone={receiving ? "success" : "primary"}>{direction.label}</Badge>
             <span>
               {openItems.length} em aberto · {brl(openTotal)} {receiving ? "a receber" : "a pagar"}
@@ -192,7 +192,7 @@ function ItemRow({ item, category, onPay, onRemove }) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-primary-dark">{item.creditor}</p>
-          <p className={`text-[11px] font-semibold ${tone ? DUE_TEXT[tone] : "text-slate-500"}`}>
+          <p className={`text-xs font-semibold ${tone ? DUE_TEXT[tone] : "text-slate-500"}`}>
             {settled ? (receiving ? "recebido" : "pago") : dueLabel(item.dueDate)} ·{" "}
             {item.dueDate.split("-").reverse().join("/")}
           </p>
@@ -200,7 +200,7 @@ function ItemRow({ item, category, onPay, onRemove }) {
         <div className="shrink-0 text-right">
           <p className="tabular text-sm font-extrabold text-primary-dark">{brl(settled ? item.totalAmount : remaining)}</p>
           {item.paidAmount > 0 && !settled ? (
-            <p className="text-[10px] text-slate-500">
+            <p className="text-xs text-slate-500">
               {receiving ? "recebido" : "pago"} {brl(item.paidAmount)} de {brl(item.totalAmount)}
             </p>
           ) : null}
@@ -208,10 +208,10 @@ function ItemRow({ item, category, onPay, onRemove }) {
       </div>
 
       {shown.length ? (
-        <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+        <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
           {shown.map((field) => (
             <div key={field.id} className="min-w-0">
-              <dt className="truncate text-slate-400">{field.label}</dt>
+              <dt className="truncate text-slate-500">{field.label}</dt>
               <dd className="truncate font-semibold text-slate-700">
                 {field.type === "phone" ? (
                   <a className="text-primary underline" href={`tel:${String(item.extra[field.id]).replace(/[^\d+]/g, "")}`}>
@@ -225,12 +225,12 @@ function ItemRow({ item, category, onPay, onRemove }) {
           ))}
         </dl>
       ) : null}
-      {item.notes ? <p className="mt-1 text-[11px] text-slate-500">{item.notes}</p> : null}
+      {item.notes ? <p className="mt-1 text-xs text-slate-500">{item.notes}</p> : null}
       {item.photoId ? <PhotoButton photoId={item.photoId} /> : null}
 
       <div className="mt-2 flex items-center justify-between gap-2">
         {settled ? (
-          <span className="text-[11px] font-semibold text-emerald-700">{receiving ? "Recebido" : "Quitado"} ✓</span>
+          <span className="text-xs font-semibold text-emerald-700">{receiving ? "Recebido" : "Quitado"} ✓</span>
         ) : (
           <Button size="sm" variant="secondary" onClick={onPay}>
             {receiving ? "Recebi" : "Dar baixa"}
@@ -460,7 +460,7 @@ function CategoryModal({ category, taken, onClose, onSave, onRemove, itemCount }
               </button>
             ))}
           </div>
-          {category ? <p className="mt-1 text-[11px] text-slate-400">O tipo não muda depois de criar.</p> : null}
+          {category ? <p className="mt-1 text-xs text-slate-500">O tipo não muda depois de criar.</p> : null}
         </div>
 
         <div>

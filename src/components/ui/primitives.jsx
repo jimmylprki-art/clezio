@@ -24,11 +24,11 @@ export function SectionHeading({ icon: Icon, title, action, hint }) {
   return (
     <div className="mb-3 flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <h2 className="flex items-center gap-2 text-[15px] font-bold text-primary-dark">
+        <h2 className="flex items-center gap-2 text-lg leading-snug font-bold text-primary-dark">
           {Icon ? <Icon className="size-4 shrink-0 text-primary-bright" aria-hidden /> : null}
-          <span className="truncate">{title}</span>
+          <span>{title}</span>
         </h2>
-        {hint ? <p className="mt-0.5 text-xs text-slate-500">{hint}</p> : null}
+        {hint ? <p className="mt-0.5 text-xs text-slate-600">{hint}</p> : null}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>
@@ -40,21 +40,23 @@ export function SectionHeading({ icon: Icon, title, action, hint }) {
  * mesmas peças em todas as telas (rótulo, valor, legenda, ação e números).
  */
 export function Hero({ eyebrow, value, caption, action, stats, children }) {
+  // Botão ao lado ou valor de seis dígitos: um degrau menor para caber em 360px.
+  const tight = Boolean(action) || brl(value).length > 12;
   return (
-    <section className="rounded-3xl bg-gradient-to-br from-primary-dark to-primary p-5 text-white">
+    <section className="glow-hero rounded-3xl bg-gradient-to-br from-primary-dark to-primary p-5 text-white">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-white/70 first-letter:uppercase">{eyebrow}</p>
-          <Money value={value} className="mt-1 block text-3xl font-extrabold tracking-tight sm:text-4xl" />
-          {caption ? <p className="mt-1 text-xs text-white/70">{caption}</p> : null}
+          <p className="text-xs font-medium text-white/80 first-letter:uppercase">{eyebrow}</p>
+          <Money value={value} className={cx("mt-1 block font-extrabold tracking-tight", tight ? "text-3xl sm:text-4xl" : "text-4xl")} />
+          {caption ? <p className="mt-1 text-xs text-white/80">{caption}</p> : null}
         </div>
         {action ? <div className="shrink-0">{action}</div> : null}
       </div>
       {stats?.length ? (
         <div className={cx("mt-4 grid gap-2", stats.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
           {stats.map((stat) => (
-            <div key={stat.label} className="flex min-w-0 flex-col justify-between gap-1 rounded-2xl bg-white/10 px-3 py-2.5">
-              <p className="text-[11px] leading-tight text-white/70">{stat.label}</p>
+            <div key={stat.label} className={cx("flex min-w-0 flex-col justify-between gap-1 rounded-2xl bg-white/10 py-2.5", stats.length === 3 ? "px-2 sm:px-3" : "px-3")}>
+              <p className="text-xs leading-tight text-white/80">{stat.label}</p>
               {stats.length === 3 ? (
                 <>
                   {/* Três blocos no celular: valor abreviado para caber inteiro. */}
@@ -88,7 +90,7 @@ export function Segmented({ options, value, onChange }) {
           )}
         >
           {option.label}
-          {option.count !== undefined ? <span className="text-[10px] opacity-70">{option.count}</span> : null}
+          {option.count !== undefined ? <span className="text-xs opacity-70">{option.count}</span> : null}
         </button>
       ))}
     </div>
@@ -160,7 +162,7 @@ export function Badge({ tone = "neutral", className, children }) {
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap",
+        "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
         tones[tone],
         className,
       )}
@@ -225,13 +227,13 @@ export function Field({ label, hint, htmlFor, children, className }) {
     <label htmlFor={htmlFor} className={cx("block", className)}>
       <span className="mb-1 block text-xs font-semibold text-slate-600">{label}</span>
       {children}
-      {hint ? <span className="mt-1 block text-[11px] text-slate-400">{hint}</span> : null}
+      {hint ? <span className="mt-1 block text-xs text-slate-500">{hint}</span> : null}
     </label>
   );
 }
 
 const CONTROL =
-  "w-full rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-ink outline-none transition focus:border-primary-bright focus:ring-4 focus:ring-primary-bright/10";
+  "w-full rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-base text-ink outline-none transition focus:border-primary-bright focus:ring-4 focus:ring-primary-bright/10";
 
 export function Input({ className, ...rest }) {
   return <input className={cx(CONTROL, className)} {...rest} />;
@@ -319,7 +321,7 @@ export function EmptyState({ icon: Icon, title, description, action }) {
   return (
     <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-primary/15 bg-white/60 px-4 py-8 text-center">
       {Icon ? <Icon className="size-6 text-primary/40" aria-hidden /> : null}
-      <p className="text-sm font-semibold text-primary-dark">{title}</p>
+      <p className="text-base font-semibold text-primary-dark">{title}</p>
       {description ? <p className="max-w-xs text-xs text-slate-500">{description}</p> : null}
       {action}
     </div>

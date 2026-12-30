@@ -64,7 +64,7 @@ function SyncBar() {
     : null;
   return (
     <div className="flex items-center justify-between gap-2 rounded-2xl bg-white px-3 py-2 ring-1 ring-primary/5">
-      <p className={`min-w-0 text-[11px] ${status.error ? "font-semibold text-red-600" : "text-slate-500"}`}>
+      <p className={`min-w-0 text-xs ${status.error ? "font-semibold text-red-600" : "text-slate-500"}`}>
         {status.syncing
           ? "Buscando lançamentos do link…"
           : status.error
@@ -182,7 +182,7 @@ export default function Team() {
                   <p className="truncate text-xs font-semibold text-primary-dark">{bill.creditor}</p>
                   <IconButton
                     label="Excluir pagamento"
-                    className="size-8 rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-600"
+                    className="size-8 rounded-xl text-slate-500 hover:bg-red-50 hover:text-red-600"
                     onClick={() =>
                       setConfirmAsk({
                         title: "Excluir este pagamento?",
@@ -273,11 +273,11 @@ function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, on
               <Badge tone={KIND_TONE[person.kind] ?? "primary"}>{kindLabel(person.kind)}</Badge>
               {person.active ? null : <Badge>inativo</Badge>}
             </div>
-            <p className="mt-0.5 truncate text-[11px] text-slate-500">
+            <p className="mt-0.5 truncate text-xs text-slate-500">
               {[person.role, person.pixKey ? `Pix ${pixLabel(person.pixKeyType)}: ${person.pixKey}` : "sem chave Pix"].filter(Boolean).join(" · ")}
             </p>
             {recurrence ? (
-              <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700">
+              <p className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-teal-700">
                 <Repeat className="size-3" /> {recurrence} · {brl(person.agreedAmount)}
               </p>
             ) : null}
@@ -285,10 +285,10 @@ function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, on
         </div>
         <div className="shrink-0 text-right">
           <Money value={summary.pending} className={`block text-base font-extrabold ${summary.pending > 0 ? "text-primary-dark" : "text-emerald-600"}`} />
-          <p className={`text-[11px] font-bold ${tone ? DUE_TEXT[tone] : "text-slate-400"}`}>
+          <p className={`text-xs font-bold ${tone ? DUE_TEXT[tone] : "text-slate-500"}`}>
             {summary.overdue ? `${summary.overdue} em atraso` : tone === "today" ? "vence hoje" : summary.pending > 0 ? "falta pagar" : "em dia"}
           </p>
-          {open ? <ChevronUp className="ml-auto mt-1 size-4 text-slate-400" /> : <ChevronDown className="ml-auto mt-1 size-4 text-slate-400" />}
+          {open ? <ChevronUp className="ml-auto mt-1 size-4 text-slate-500" /> : <ChevronDown className="ml-auto mt-1 size-4 text-slate-500" />}
         </div>
       </button>
 
@@ -300,7 +300,7 @@ function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, on
             {person.document ? <Info label="CPF/CNPJ" value={person.document} /> : null}
             {person.phone ? <Info label="Telefone" value={person.phone} /> : null}
           </div>
-          {person.notes ? <p className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-500">{person.notes}</p> : null}
+          {person.notes ? <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500">{person.notes}</p> : null}
 
           <NewPaymentForm person={person} onAdd={(input) => actions.addTeamPayment(person.id, input)} />
 
@@ -345,7 +345,7 @@ function PersonCard({ person, bills, monthKey, open, onToggle, onEdit, onPay, on
 function Info({ label, value }) {
   return (
     <div className="rounded-2xl bg-slate-50 px-3 py-2">
-      <p className="text-[10px] font-semibold text-slate-400 uppercase">{label}</p>
+      <p className="text-xs font-semibold text-slate-500 uppercase">{label}</p>
       <p className="truncate font-semibold text-slate-700">{value}</p>
     </div>
   );
@@ -372,7 +372,7 @@ function ExternalInfo({ bill, person, onPhoto }) {
   };
   return (
     <div className="mt-1 space-y-1">
-      <p className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+      <p className="inline-flex items-center gap-1 text-xs text-slate-500">
         <Send className="size-3" /> lançado por {meta.submittedBy || "funcionário"} em {instantLabel(meta.createdAt)}
         {" · "}
         {methodLabel(meta.method)}
@@ -382,7 +382,7 @@ function ExternalInfo({ bill, person, onPhoto }) {
           <button
             type="button"
             onClick={copy}
-            className="inline-flex max-w-full items-center gap-1 rounded-lg bg-white px-2 py-1 text-[10px] font-semibold text-primary ring-1 ring-primary/10"
+            className="inline-flex max-w-full items-center gap-1 rounded-lg bg-white px-2 py-1 text-xs font-semibold text-primary ring-1 ring-primary/10"
           >
             <Copy className="size-3 shrink-0" />
             <span className="truncate select-all">{copied || `${meta.method === "boleto" ? "Boleto" : "Pix"}: ${code}`}</span>
@@ -392,14 +392,14 @@ function ExternalInfo({ bill, person, onPhoto }) {
           <button
             type="button"
             onClick={onPhoto}
-            className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[10px] font-semibold text-primary ring-1 ring-primary/10"
+            className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-xs font-semibold text-primary ring-1 ring-primary/10"
           >
             <FileImage className="size-3" /> Ver nota
           </button>
         ) : null}
       </div>
       {keyDiffers ? (
-        <p className="rounded-lg bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700">
+        <p className="rounded-lg bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-700">
           Atenção: o lançamento trouxe outra chave Pix ({submittedKey}). Confira antes de pagar — a do cadastro é a mostrada acima.
         </p>
       ) : null}
@@ -416,7 +416,7 @@ function PendingRow({ bill, person, onPay, onPhoto }) {
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-xs font-semibold text-slate-700">{bill.notes || "Pagamento"}</p>
-          <p className={`inline-flex items-center gap-1 text-[11px] font-bold ${tone ? DUE_TEXT[tone] : "text-slate-400"}`}>
+          <p className={`inline-flex items-center gap-1 text-xs font-bold ${tone ? DUE_TEXT[tone] : "text-slate-500"}`}>
             <BellRing className="size-3" /> {dueLabel(bill.dueDate)} · {brl(billRemaining(bill))}
           </p>
         </div>
@@ -464,7 +464,7 @@ function PhotoModal({ bill, onClose }) {
 
 function History({ bills, person, onReopen, onDelete, onPhoto, onConfirm }) {
   if (!bills.length) {
-    return <p className="text-[11px] text-slate-400">Nenhum pagamento registrado ainda.</p>;
+    return <p className="text-xs text-slate-500">Nenhum pagamento registrado ainda.</p>;
   }
   return (
     <section>
@@ -478,7 +478,7 @@ function History({ bills, person, onReopen, onDelete, onPhoto, onConfirm }) {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate text-xs font-semibold text-slate-700">{bill.notes || "Pagamento"}</p>
-                  <p className="text-[10px] text-slate-400">vence {dayLabel(bill.dueDate)} · {brl(bill.totalAmount)}</p>
+                  <p className="text-xs text-slate-500">vence {dayLabel(bill.dueDate)} · {brl(bill.totalAmount)}</p>
                 </div>
                 <Badge tone={STATUS_TONE[status]}>{BILL_STATUS_LABELS[status]}</Badge>
               </div>
@@ -486,7 +486,7 @@ function History({ bills, person, onReopen, onDelete, onPhoto, onConfirm }) {
               {history.length ? (
                 <ul className="mt-1 space-y-0.5">
                   {history.map((payment, index) => (
-                    <li key={index} className="flex justify-between text-[11px] text-emerald-700">
+                    <li key={index} className="flex justify-between text-xs text-emerald-700">
                       <span>
                         {bill.paymentMethod && bill.paymentMethod !== "pix" ? "Pago" : "Pix registrado"} {stampLabel(payment.date)}
                       </span>
@@ -500,7 +500,7 @@ function History({ bills, person, onReopen, onDelete, onPhoto, onConfirm }) {
                 {status === "pending" ? null : (
                   <button
                     type="button"
-                    className="text-[10px] font-semibold text-slate-400 hover:text-primary"
+                    className="text-xs font-semibold text-slate-500 hover:text-primary"
                     onClick={() =>
                       onConfirm({
                         title: "Desfazer as baixas?",
@@ -515,7 +515,7 @@ function History({ bills, person, onReopen, onDelete, onPhoto, onConfirm }) {
                 )}
                 <IconButton
                   label="Excluir pagamento"
-                  className="size-7 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                  className="size-7 rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600"
                   onClick={() =>
                     onConfirm({
                       title: "Excluir este pagamento?",
@@ -746,11 +746,11 @@ function PersonFormModal({ person, open, onClose, onSave }) {
                   </div>
                 </div>
               ) : null}
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 O app cria cada pagamento sozinho a partir de hoje e toca o alarme até você registrar o Pix como pago. Mudar o dia ou pausar remove os próximos pagamentos automáticos ainda não pagos.
               </p>
               {recurringInvalid ? (
-                <p className="text-[11px] font-semibold text-red-600">
+                <p className="text-xs font-semibold text-red-600">
                   {!(amount > 0)
                     ? "Informe o valor combinado para a recorrência."
                     : dayInvalid

@@ -17,7 +17,7 @@ import { classify } from "../lib/localAdvisor.js";
 import { DUE_TEXT } from "../lib/due.js";
 import { HOME_SECTIONS, toggleHomeSection } from "../lib/homeSections.js";
 import { dedupeStatement, parseStatement } from "../lib/importStatement.js";
-import { brl, dueLabel, momentLabel, monthLabel, parseMoney, pct } from "../lib/format.js";
+import { brl, currentMonthKey, dueLabel, momentLabel, monthLabel, parseMoney, pct } from "../lib/format.js";
 import { useFinance } from "../state/financeContext.js";
 import { eventWhen, upcomingEvents } from "../lib/events.js";
 import EventModal from "./EventModal.jsx";
@@ -28,6 +28,7 @@ import {
   Card,
   EmptyState,
   Field,
+  Hero,
   MoneyInput,
   Modal,
   Money,
@@ -58,8 +59,8 @@ export default function Dashboard({ onAsk, onNavigate }) {
 
   return (
     <div className="space-y-4">
+      {show("ring") ? <OwedHero snapshot={snapshot} bills={bills} /> : null}
       {show("brief") ? <BriefBubble bills={bills} onOpenChat={() => onNavigate("assistant")} /> : null}
-      {show("ring") ? <RingCard snapshot={snapshot} bills={bills} /> : null}
       {show("agenda") ? <Agenda bills={bills} events={events} onNavigate={onNavigate} /> : null}
 
       {show("quick") ? (
@@ -84,11 +85,11 @@ export default function Dashboard({ onAsk, onNavigate }) {
           </Field>
         </form>
         {buyResult ? (
-          <p className={`mt-3 rounded-2xl px-3 py-2 text-sm font-medium ${buyResult.fits ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
+          <p className={`mt-3 rounded-2xl px-3 py-2 text-base font-medium ${buyResult.fits ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
             {buyResult.reason}
           </p>
         ) : (
-          <p className="mt-3 text-xs text-slate-400">Digite um valor para avaliar.</p>
+          <p className="mt-3 text-xs text-slate-500">Digite um valor para avaliar.</p>
         )}
       </Card>
       ) : null}
@@ -113,15 +114,15 @@ export default function Dashboard({ onAsk, onNavigate }) {
             {cards.map((card) => (
               <article key={card.id} className="rounded-3xl bg-white p-4 ring-1 ring-primary/5">
                 <div className="flex items-center justify-between">
-                  <p className="truncate text-sm font-bold text-primary-dark">{card.name}</p>
+                  <p className="truncate text-base font-bold text-primary-dark">{card.name}</p>
                   <Badge tone={cardUtilization(card) > 0.8 ? "danger" : cardUtilization(card) > 0.5 ? "warn" : "success"}>
                     {pct(cardUtilization(card))}
                   </Badge>
                 </div>
-                <p className="mt-0.5 text-[11px] text-slate-500">
+                <p className="mt-0.5 text-xs text-slate-500">
                   {card.bank} · fecha dia {card.closingDay}
                 </p>
-                <p className="mt-3 text-[11px] text-slate-400">Disponível</p>
+                <p className="mt-3 text-xs text-slate-500">Disponível</p>
                 <Money value={cardAvailable(card)} className="text-lg font-extrabold text-primary" />
                 <ProgressBar
                   value={cardUtilization(card)}
@@ -133,6 +134,51 @@ export default function Dashboard({ onAsk, onNavigate }) {
             ))}
           </div>
         )}
+      </section>
+      ) : null}
+
+      <div className="grid gap-4">
+      {show("recent") ? (
+      <section>
+        <SectionHeading icon={Wallet} title="Últimos lançamentos" />
+        {recent.length === 0 ? (
+          <EmptyState icon={Wallet} title="Nenhum gasto lançado" description="Fale ou fotografe um gasto com o Secretário para começar." />
+        ) : (
+          <ul className="divide-y divide-slate-100 overflow-hidden rounded-3xl bg-white ring-1 ring-primary/5">
+            {recent.map((expense) => (
+              <li key={expense.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-base font-semibold text-primary-dark">{expense.description}</p>
+                  <p className="text-xs text-slate-500">
+                    {expense.category}
+                    {expense.cardName ? ` · ${expense.cardName}` : ""} · {momentLabel(expense.date)}
+                  </p>
+                </div>
+                <Money value={expense.amount} className="text-base font-bold text-red-600" />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      ) : null}
+      </div>
+
+      {show("ask") ? (
+      <section>
+        <SectionHeading icon={Sparkles} title="Pergunte ao Secretário" hint="Respostas sobre os seus próprios números." />
+        <div className="grid gap-2 sm:grid-cols-2">
+          {manifesto.aiAdvisorPrompts.map((prompt) => (
+            <button
+              key={prompt.id}
+              type="button"
+              onClick={() => onAsk(prompt)}
+              className="group rounded-3xl bg-white p-4 text-left ring-1 ring-primary/5 transition hover:ring-primary/20"
+            >
+              <span className="text-xs font-semibold text-primary-bright">{prompt.badge}</span>
+              <p className="mt-1 text-base font-semibold text-primary-dark group-hover:text-primary">{prompt.title}</p>
+            </button>
+          ))}
+        </div>
       </section>
       ) : null}
 
@@ -193,7 +239,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
                   <span className="tabular font-semibold text-slate-700">{brl(item.amount)}</span>
                 </li>
               ))}
-              {importDraft.length > 8 ? <li className="text-slate-400">…e mais {importDraft.length - 8}</li> : null}
+              {importDraft.length > 8 ? <li className="text-slate-500">…e mais {importDraft.length - 8}</li> : null}
             </ul>
             <div className="flex gap-2">
               <Button
@@ -226,51 +272,6 @@ export default function Dashboard({ onAsk, onNavigate }) {
       </Card>
       ) : null}
 
-      <div className="grid gap-4">
-      {show("recent") ? (
-      <section>
-        <SectionHeading icon={Wallet} title="Últimos lançamentos" />
-        {recent.length === 0 ? (
-          <EmptyState icon={Wallet} title="Nenhum gasto lançado" description="Fale ou fotografe um gasto com o Secretário para começar." />
-        ) : (
-          <ul className="divide-y divide-slate-100 overflow-hidden rounded-3xl bg-white ring-1 ring-primary/5">
-            {recent.map((expense) => (
-              <li key={expense.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-primary-dark">{expense.description}</p>
-                  <p className="text-[11px] text-slate-500">
-                    {expense.category}
-                    {expense.cardName ? ` · ${expense.cardName}` : ""} · {momentLabel(expense.date)}
-                  </p>
-                </div>
-                <Money value={expense.amount} className="text-sm font-bold text-red-600" />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      ) : null}
-      </div>
-
-      {show("ask") ? (
-      <section>
-        <SectionHeading icon={Sparkles} title="Pergunte ao Secretário" hint="Respostas sobre os seus próprios números." />
-        <div className="grid gap-2 sm:grid-cols-2">
-          {manifesto.aiAdvisorPrompts.map((prompt) => (
-            <button
-              key={prompt.id}
-              type="button"
-              onClick={() => onAsk(prompt)}
-              className="group rounded-3xl bg-white p-4 text-left ring-1 ring-primary/5 transition hover:ring-primary/20"
-            >
-              <span className="text-[11px] font-semibold text-accent-sky">{prompt.badge}</span>
-              <p className="mt-1 text-sm font-semibold text-primary-dark group-hover:text-primary">{prompt.title}</p>
-            </button>
-          ))}
-        </div>
-      </section>
-      ) : null}
-
       <div className="flex justify-center pt-2">
         <Button size="sm" variant="ghost" onClick={() => setCustomizing(true)}>
           <SlidersHorizontal className="size-4" /> Personalizar início
@@ -289,7 +290,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
             return (
               <li key={section.id}>
                 <label className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
-                  <span className="text-sm font-medium text-primary-dark">{section.label}</span>
+                  <span className="text-base font-medium text-primary-dark">{section.label}</span>
                   <input
                     type="checkbox"
                     role="switch"
@@ -369,7 +370,7 @@ function Thermometer({ buckets, income, onIncome }) {
           <button
             type="button"
             onClick={() => onIncome(0)}
-            className="text-[11px] font-semibold text-slate-400 hover:text-primary"
+            className="text-xs font-semibold text-slate-500 hover:text-primary"
           >
             alterar renda
           </button>
@@ -381,10 +382,10 @@ function Thermometer({ buckets, income, onIncome }) {
           const ratio = target > 0 ? bucket.amount / target : 0;
           return (
             <div key={bucket.key}>
-              <div className="mb-1 flex items-baseline justify-between text-xs">
+              <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
                 <span className="font-semibold text-primary-dark">
                   {bucket.label}
-                  <span className="ml-1 font-normal text-slate-400">{pct(bucket.target)}</span>
+                  <span className="ml-1 font-normal text-slate-500">{pct(bucket.target)}</span>
                 </span>
                 <span className="tabular text-slate-500">
                   <Money value={bucket.amount} className="font-semibold text-primary-dark" /> / {brl(target)}
@@ -395,13 +396,13 @@ function Thermometer({ buckets, income, onIncome }) {
                 color={ratio > 1 ? "#dc2626" : bucket.color}
                 label={`${bucket.label}: ${pct(ratio)} da meta`}
               />
-              <p className="mt-1 text-[10px] text-slate-400">{bucket.hint}</p>
+              <p className="mt-1 text-xs text-slate-500">{bucket.hint}</p>
             </div>
           );
         })}
       </div>
       {buckets.debt > 0 ? (
-        <p className="mt-3 rounded-2xl bg-red-50 px-3 py-2 text-[11px] font-medium text-red-700">
+        <p className="mt-3 rounded-2xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
           Cartão de crédito consumiu {brl(buckets.debt)} neste mês — fora das três faixas, porque dívida de cartão não é orçamento.
         </p>
       ) : null}
@@ -421,7 +422,7 @@ function BriefBubble({ bills, onOpenChat }) {
       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-dark text-white">
         <Sparkles className="size-4" aria-hidden />
       </span>
-      <span className="flex-1 rounded-2xl rounded-tl-md bg-white px-4 py-3 text-sm leading-relaxed text-slate-700 ring-1 ring-primary/5">
+      <span className="flex-1 rounded-2xl rounded-tl-md bg-white px-4 py-3 text-base leading-relaxed text-slate-700 ring-1 ring-primary/5">
         {brief.greeting}.{" "}
         {brief.parts.map((part, index) => (
           <span key={part.text}>
@@ -438,54 +439,46 @@ function BriefBubble({ bills, onOpenChat }) {
   );
 }
 
-/** Anel do mês: pago (verde), vencido (vermelho), a pagar (cinza). */
-function RingCard({ snapshot, bills }) {
+/** Topo da Início: quanto falta pagar, em vencido e a vencer, e quanto do mês já foi pago. */
+function OwedHero({ snapshot, bills }) {
   const ring = monthRing(snapshot, bills);
-  const R = 46;
-  const C = 2 * Math.PI * R;
-  const paidLen = ring.paidShare * C;
-  const overdueLen = ring.overdueShare * C;
+  // A próxima conta é contada a partir de hoje: não faz sentido ao olhar outro mês.
+  const next = snapshot.monthKey === currentMonthKey() ? agendaItems(bills).find((item) => item.days >= 0) : null;
   return (
-    <section className="flex items-center gap-4 rounded-3xl bg-white p-4 ring-1 ring-primary/5 sm:p-5">
-      <svg viewBox="0 0 120 120" className="size-28 shrink-0 sm:size-32" role="img" aria-label={`${ring.percentPaid}% do mês pago`}>
-        <circle cx="60" cy="60" r={R} fill="none" stroke="#e8edf5" strokeWidth="13" />
-        {paidLen > 0 ? (
-          <circle cx="60" cy="60" r={R} fill="none" stroke="#059669" strokeWidth="13" strokeDasharray={`${paidLen} ${C}`} transform="rotate(-90 60 60)" />
-        ) : null}
-        {overdueLen > 0 ? (
-          <circle
-            cx="60"
-            cy="60"
-            r={R}
-            fill="none"
-            stroke="#dc2626"
-            strokeWidth="13"
-            strokeDasharray={`${overdueLen} ${C}`}
-            strokeDashoffset={-paidLen}
-            transform="rotate(-90 60 60)"
-          />
-        ) : null}
-        <text x="60" y="58" textAnchor="middle" className="fill-primary-dark" style={{ fontSize: 22, fontWeight: 800 }}>
-          {ring.percentPaid}%
-        </text>
-        <text x="60" y="76" textAnchor="middle" className="fill-slate-500" style={{ fontSize: 11 }}>
-          pago
-        </text>
-      </svg>
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-xs text-slate-500 first-letter:uppercase">Falta pagar em {monthLabel(snapshot.monthKey)}</p>
-        <Money value={ring.owed} className="block text-2xl font-extrabold tracking-tight text-primary-dark sm:text-3xl" />
-        <p className="flex items-center gap-1.5 text-xs text-emerald-700">
-          <span className="size-2 rounded-full bg-emerald-600" aria-hidden /> <Money value={ring.paid} /> pago
-        </p>
-        <p className={`flex items-center gap-1.5 text-xs ${ring.overdue > 0 ? "font-semibold text-red-700" : "text-slate-400"}`}>
-          <span className="size-2 rounded-full bg-red-600" aria-hidden /> <Money value={ring.overdue} /> vencido
-        </p>
-        <p className="flex items-center gap-1.5 text-xs text-slate-500">
-          <span className="size-2 rounded-full bg-slate-300" aria-hidden /> <Money value={ring.remaining} /> a pagar
-        </p>
+    <Hero
+      eyebrow={`Falta pagar em ${monthLabel(snapshot.monthKey)}`}
+      value={ring.owed}
+    >
+      <dl className="mt-4 rounded-2xl bg-white/10 text-base">
+        <OwedRow label="Vencido" value={ring.overdue} danger={ring.overdue > 0} />
+        <OwedRow label="A vencer" value={ring.remaining} />
+        <OwedRow label={`Pago (${ring.percentPaid}%)`} value={ring.paid} />
+      </dl>
+      <div role="img" aria-label={`${ring.percentPaid}% do mês pago`} className="mt-3 h-2 rounded-full bg-white/20">
+        <div className="glow-paid h-full rounded-full bg-emerald-400" style={{ width: `${ring.paidShare * 100}%` }} />
       </div>
-    </section>
+      {next ? (
+        <p className="mt-3 flex items-baseline justify-between gap-3 text-base">
+          <span className="min-w-0 truncate">
+            <span className="text-white/80">{next.days === 0 ? "Hoje" : next.days === 1 ? "Amanhã" : `Em ${next.days} dias`}: </span>
+            <span className="font-semibold">{next.bill.creditor}</span>
+          </span>
+          <Money value={next.remaining} className="shrink-0 font-bold" />
+        </p>
+      ) : null}
+    </Hero>
+  );
+}
+
+/** Uma linha por valor: cabe inteiro em centavos mesmo em tela estreita com letras maiores. */
+function OwedRow({ label, value, danger = false }) {
+  return (
+    <div className={`flex items-baseline justify-between gap-3 px-3 py-1.5 ${danger ? "glow-danger rounded-2xl bg-red-700 font-semibold" : ""}`}>
+      <dt className={danger ? undefined : "text-white/80"}>{label}</dt>
+      <dd>
+        <Money value={value} className="font-bold" />
+      </dd>
+    </div>
   );
 }
 
@@ -532,7 +525,7 @@ function Agenda({ bills, events, onNavigate }) {
                 selected ? "bg-primary text-white" : index === 0 ? "bg-primary-dark text-white" : "bg-white text-primary-dark ring-1 ring-primary/5 hover:ring-primary/20"
               }`}
             >
-              <span className={`text-[11px] ${selected || index === 0 ? "text-white/70" : "text-slate-400"}`}>{WEEKDAY_SHORT[entry.date.getDay()]}</span>
+              <span className={`text-xs ${selected || index === 0 ? "text-white/70" : "text-slate-500"}`}>{WEEKDAY_SHORT[entry.date.getDay()]}</span>
               <span className="text-base font-bold">{entry.date.getDate()}</span>
               <span className={`mt-0.5 size-1.5 rounded-full ${entry.count || eventDays.has(entry.iso) ? (selected || index === 0 ? "bg-white" : "bg-red-500") : "bg-transparent"}`} aria-hidden />
             </button>
@@ -551,7 +544,7 @@ function Agenda({ bills, events, onNavigate }) {
               >
                 <CalendarDays className="size-5 shrink-0 text-primary" aria-hidden />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold text-primary-dark">{event.title}</span>
+                  <span className="block truncate text-base font-semibold text-primary-dark">{event.title}</span>
                   <span className="block text-xs text-slate-500 first-letter:uppercase">{eventWhen(event)}</span>
                 </span>
               </button>
@@ -568,12 +561,12 @@ function Agenda({ bills, events, onNavigate }) {
           onClick={() => setShowOverdue((open) => !open)}
           className="mb-2 flex w-full items-center gap-3 rounded-2xl bg-red-50 px-3 py-3 text-left ring-1 ring-red-200"
         >
-          <span className="grid h-9 min-w-9 shrink-0 place-items-center rounded-full bg-red-600 px-2 text-sm font-bold text-white">{overdue.length}</span>
+          <span className="grid h-9 min-w-9 shrink-0 place-items-center rounded-full bg-red-600 px-2 text-base font-bold text-white">{overdue.length}</span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-bold text-red-800">Contas vencidas</span>
+            <span className="block text-base font-bold text-red-800">Contas vencidas</span>
             <span className="block text-xs text-red-700">{showOverdue ? "Toque para esconder" : `A mais antiga está há ${-overdue[0].days} dia(s)`}</span>
           </span>
-          <Money value={overdue.reduce((sum, item) => sum + item.remaining, 0)} className="shrink-0 text-sm font-bold text-red-800" />
+          <Money value={overdue.reduce((sum, item) => sum + item.remaining, 0)} className="shrink-0 text-base font-bold text-red-800" />
         </button>
       ) : null}
 
@@ -589,7 +582,7 @@ function Agenda({ bills, events, onNavigate }) {
             const tone = item.tone;
             return (
               <li key={item.bill.id} className="flex gap-3">
-                <span className={`w-14 shrink-0 pt-3 text-right text-xs font-semibold ${tone ? DUE_TEXT[tone] : "text-slate-400"}`}>{label(item)}</span>
+                <span className={`w-16 shrink-0 pt-3 text-right text-xs font-semibold ${tone ? DUE_TEXT[tone] : "text-slate-500"}`}>{label(item)}</span>
                 <button
                   type="button"
                   onClick={() => onNavigate(item.bill.payeeId ? "team" : "bills")}
@@ -602,18 +595,18 @@ function Agenda({ bills, events, onNavigate }) {
                   }`}
                 >
                   <span className="min-w-0">
-                    <span className={`block truncate text-sm font-semibold ${tone === "overdue" ? "text-red-800" : "text-primary-dark"}`}>{item.bill.creditor}</span>
+                    <span className={`block text-base font-semibold break-words ${tone === "overdue" ? "text-red-800" : "text-primary-dark"}`}>{item.bill.creditor}</span>
                     <span className={`block text-xs ${tone === "overdue" ? "text-red-700" : "text-slate-500"}`}>
                       {item.bill.payeeId ? (item.bill.paymentMethod === "boleto" ? "boleto · equipe" : "Pix · equipe") : item.bill.category}
                     </span>
                   </span>
-                  <Money value={item.remaining} className={`shrink-0 text-sm font-bold ${tone === "overdue" ? "text-red-800" : "text-primary-dark"}`} />
+                  <Money value={item.remaining} className={`shrink-0 text-base font-bold ${tone === "overdue" ? "text-red-800" : "text-primary-dark"}`} />
                 </button>
               </li>
             );
           })}
           {hidden > 0 ? (
-            <li className="pl-17 text-xs font-semibold text-primary">
+            <li className="pl-19 text-xs font-semibold text-primary">
               <button type="button" onClick={() => onNavigate("bills")}>
                 + {hidden} outra(s) conta(s)
               </button>

@@ -46,7 +46,7 @@ function SyncBadge() {
     return (
       <span
         title="Persistência local neste navegador. Configure o Firebase para sincronizar entre dispositivos."
-        className="hidden items-center gap-1 rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-500 sm:inline-flex"
+        className="hidden items-center gap-1 rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-500 sm:inline-flex"
       >
         <CloudOff className="size-3" /> local
       </span>
@@ -56,7 +56,7 @@ function SyncBadge() {
     <span
       title={sync.error ?? "Sincronizado com o Firestore em tempo real."}
       className={cx(
-        "hidden items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold sm:inline-flex",
+        "hidden items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold sm:inline-flex",
         sync.status === "online" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700",
       )}
     >
@@ -81,8 +81,8 @@ export default function AppShell({ tab, onTabChange, onMenu, onPreferences, chil
               </IconButton>
               <div className="min-w-0 leading-tight">
                 <p className="truncate text-base font-extrabold tracking-tight text-primary-dark">{settings.appName || "Clézio"}</p>
-                <p className="truncate text-[11px] font-medium text-slate-500 first-letter:uppercase">
-                  {new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
+                <p className="truncate text-xs font-medium text-slate-500 first-letter:uppercase">
+                  {new Date().toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "long" })}
                 </p>
               </div>
               <SyncBadge />
@@ -92,7 +92,7 @@ export default function AppShell({ tab, onTabChange, onMenu, onPreferences, chil
               {alerts.length > 0 ? (
                 <span
                   title={`${alerts.length} conta(s) vencendo ou em atraso`}
-                  className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-1 text-[11px] font-bold text-red-700"
+                  className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-1 text-xs font-bold text-red-700"
                 >
                   <BellDot /> {alerts.length}
                 </span>
@@ -131,13 +131,13 @@ export default function AppShell({ tab, onTabChange, onMenu, onPreferences, chil
                 aria-current={active ? "page" : undefined}
                 className={cx(
                   "flex min-w-0 flex-col items-center gap-1 rounded-2xl px-0.5 py-1.5 text-xs font-semibold transition",
-                  active ? "text-primary" : "text-slate-400 hover:text-primary/70",
+                  active ? "text-primary" : "text-slate-500 hover:text-primary/70",
                 )}
               >
                 <span
                   className={cx(
                     "grid h-11 w-14 place-items-center rounded-2xl transition",
-                    active ? "bg-primary text-white shadow-sm" : "bg-transparent",
+                    active ? "glow-tab bg-primary text-white" : "bg-transparent",
                   )}
                 >
                   <Icon className="size-6" aria-hidden />

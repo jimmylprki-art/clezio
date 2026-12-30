@@ -1,7 +1,7 @@
 /** Partes da tela inicial que o usuário pode mostrar ou esconder. O resumo do topo fica sempre. */
 export const HOME_SECTIONS = [
   { id: "brief", label: "Recado do Secretário" },
-  { id: "ring", label: "Anel do mês (pago, vencido, a pagar)" },
+  { id: "ring", label: "Falta pagar no mês (vencido, a vencer, pago)" },
   { id: "agenda", label: "Agenda (contas e compromissos)" },
   { id: "quick", label: "Atalhos (novo boleto, falar gasto, foto)" },
   { id: "thermometer", label: "Termômetro 50/30/20" },

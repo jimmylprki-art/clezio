@@ -303,7 +303,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
           </span>
           <div>
             <p className="text-sm font-bold text-primary-dark">Secretário IA</p>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               {providerLabel()}
             </p>
           </div>
@@ -330,7 +330,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
                 onClick={() => send(prompt.prompt, prompt.id)}
                 className="rounded-3xl bg-white p-3 text-left text-xs font-semibold text-primary-dark ring-1 ring-primary/5 transition hover:ring-primary/20"
               >
-                <span className="mb-1 block text-[11px] font-semibold text-accent-sky">{prompt.badge}</span>
+                <span className="mb-1 block text-xs font-semibold text-primary-bright">{prompt.badge}</span>
                 {prompt.title}
               </button>
             ))}
@@ -338,7 +338,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         ) : null}
 
         {busy ? (
-          <div className="flex items-center gap-2 text-xs text-slate-400">
+          <div className="flex items-center gap-2 text-xs text-slate-500">
             <Loader2 className="size-4 animate-spin" />{" "}
             {waiting ? `A IA gratuita pediu uma pausa. Tento de novo sozinho em ${waiting} segundos, pode esperar aqui.` : "pensando…"}
           </div>
@@ -375,7 +375,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
 
       {/* Com a ficha aberta o campo de texto sai do caminho. */}
       <div className={draft ? "hidden" : "sticky bottom-28 z-10 rounded-[1.75rem] bg-white p-1.5 shadow-[0_10px_40px_-24px_rgba(15,23,42,0.6)] ring-1 ring-primary/10"}>
-        {speech.error ? <p className="px-2 pb-1 text-[11px] text-red-600">{speech.error}</p> : null}
+        {speech.error ? <p className="px-2 pb-1 text-xs text-red-600">{speech.error}</p> : null}
         <div className="flex items-end gap-1">
           <IconButton
             label={speech.listening ? "Parar de ouvir" : "Falar gasto"}
@@ -476,7 +476,7 @@ function TodayCards() {
               <Money value={remaining} className={`shrink-0 text-sm font-extrabold ${overdue ? "text-red-800" : "text-primary-dark"}`} />
             </div>
             {isPix && person?.pixKey ? <p className="mt-1 truncate text-xs text-slate-500">chave {person.pixKey}</p> : null}
-            {!isPix && code ? <p className="mt-1 truncate font-mono text-[11px] text-slate-500">{code}</p> : null}
+            {!isPix && code ? <p className="mt-1 truncate font-mono text-xs text-slate-500">{code}</p> : null}
             <div className="mt-2.5 flex flex-wrap gap-2">
               {isPix && person?.pixKey ? (
                 <Button size="sm" variant="secondary" onClick={() => copy(bill.id, person.pixKey)}>
@@ -523,14 +523,14 @@ function MessageBubble({ message }) {
         {isUser ? message.text : <RichText text={message.text} />}
         {message.sources?.length ? (
           <div className="mt-2 space-y-1 border-t border-primary/10 pt-2">
-            <p className="text-[11px] font-semibold text-slate-400">Fontes</p>
+            <p className="text-xs font-semibold text-slate-500">Fontes</p>
             {message.sources.filter((source) => /^https?:\/\//i.test(String(source?.uri ?? ""))).slice(0, 3).map((source) => (
               <a
                 key={source.uri}
                 href={source.uri}
                 target="_blank"
                 rel="noreferrer"
-                className="flex items-center gap-1 text-[11px] text-primary-bright hover:underline"
+                className="flex items-center gap-1 text-xs text-primary-bright hover:underline"
               >
                 <ExternalLink className="size-3" /> {source.title || source.uri}
               </a>
@@ -704,12 +704,12 @@ function DraftCard({ draft, cards, categoryTree, imageName, onChange, onConfirm,
         />
       ) : null}
       {draft.kind === "bill" && draft.barcode && !barcodeIsValid(draft.barcode) ? (
-        <p className="mt-2 rounded-xl bg-amber-50 px-2 py-1.5 text-[11px] font-semibold text-amber-800">
+        <p className="mt-2 rounded-xl bg-amber-50 px-2 py-1.5 text-xs font-semibold text-amber-800">
           O código de barras saiu com erro na leitura. Confira ou cole o código certo antes de pagar.
         </p>
       ) : null}
-      {draft.notes ? <p className="text-[11px] text-slate-500">Observação do OCR: {draft.notes}</p> : null}
-      {imageName ? <p className="text-[11px] text-slate-400">Arquivo: {imageName}</p> : null}
+      {draft.notes ? <p className="text-xs text-slate-500">Observação do OCR: {draft.notes}</p> : null}
+      {imageName ? <p className="text-xs text-slate-500">Arquivo: {imageName}</p> : null}
 
       <div className="mt-3 flex items-center justify-between gap-2">
         <Button variant="ghost" size="sm" onClick={onDiscard}>

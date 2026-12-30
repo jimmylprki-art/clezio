@@ -55,7 +55,7 @@ export default function AlertStrip({ onOpenBills }) {
               Ativar avisos
             </Button>
           ) : permission === "denied" ? (
-            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
               <BellOff className="size-3" /> <span className="hidden sm:inline">bloqueado</span>
             </span>
           ) : null}
@@ -75,7 +75,7 @@ export default function AlertStrip({ onOpenBills }) {
           >
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-primary-dark">{bill.creditor}</p>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 {dueLabel(bill.dueDate)} · {bill.category}
               </p>
             </div>
@@ -96,7 +96,7 @@ export default function AlertStrip({ onOpenBills }) {
         <button
           type="button"
           onClick={onOpenBills}
-          className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 hover:text-amber-900"
+          className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-amber-800 hover:text-amber-900"
         >
           {hidden > 0 ? `+${hidden} outro(s) boletos` : "Ver boletos"}
           <ArrowRight className="size-3" />
