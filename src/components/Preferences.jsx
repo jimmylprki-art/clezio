@@ -65,7 +65,7 @@ export default function Preferences({ open, onClose }) {
             </Button>
           </div>
         </Field>
-        <p className="mt-1 text-[11px] text-slate-400">
+        <p className="mt-1 text-xs text-slate-500">
           Usada no termômetro 50/30/20{settings.income > 0 ? ` · atual: ${brl(settings.income)}` : ""}.
         </p>
       </form>
@@ -98,7 +98,7 @@ export default function Preferences({ open, onClose }) {
         <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
           <ShieldCheck className="size-3.5" /> Onde os dados ficam
         </p>
-        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+        <p className="mt-1 text-xs leading-relaxed text-slate-500">
           {backend === "firestore"
             ? `Sincronizado na nuvem com a sua conta, em tempo real${sync.status === "online" ? "" : ` (${sync.status})`}.`
             : "Só neste aparelho e navegador. Com a nuvem ligada, os dados aparecem em qualquer dispositivo em que você entrar."}
@@ -114,7 +114,7 @@ export default function Preferences({ open, onClose }) {
         <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
           <Sparkles className="size-3.5" /> Assistente de IA
         </p>
-        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+        <p className="mt-1 text-xs leading-relaxed text-slate-500">
           {isAiEnabled
             ? usesProxy
               ? "Online, por um servidor seguro: as chaves da IA não ficam no app. Se a IA não responder, o Clézio responde com os seus números."
@@ -132,7 +132,7 @@ export default function Preferences({ open, onClose }) {
         <p className="flex items-center gap-1.5 text-xs font-semibold text-red-700">
           <RefreshCw className="size-3.5" /> Reiniciar dados
         </p>
-        <p className="mt-1 text-[11px] text-slate-500">
+        <p className="mt-1 text-xs text-slate-500">
           Apaga todos os boletos, gastos, cartões e cadastros desta conta, em todos os aparelhos. Não dá para desfazer.
         </p>
         {confirmReset ? (
@@ -158,7 +158,7 @@ export default function Preferences({ open, onClose }) {
           </Button>
         )}
       </div>
-      <p className="text-center text-[10px] text-slate-400">
+      <p className="text-center text-xs text-slate-500">
         Versão {typeof __APP_BUILD__ === "undefined" ? "dev" : __APP_BUILD__}
       </p>
     </Modal>
@@ -174,12 +174,12 @@ function Toggle({ icon: Icon, title, description, checked, onChange }) {
       onClick={() => onChange(!checked)}
       className="flex w-full items-center gap-3 rounded-2xl px-1 py-2 text-left transition hover:bg-slate-50"
     >
-      <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${checked ? "bg-primary/10 text-primary" : "bg-slate-100 text-slate-400"}`}>
+      <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${checked ? "bg-primary/10 text-primary" : "bg-slate-100 text-slate-500"}`}>
         <Icon className="size-4" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-xs font-semibold text-primary-dark">{title}</span>
-        <span className="block text-[11px] text-slate-500">{description}</span>
+        <span className="block text-xs text-slate-500">{description}</span>
       </span>
       <span
         className={`relative h-5 w-9 shrink-0 rounded-full transition ${checked ? "bg-primary" : "bg-slate-300"}`}
@@ -247,7 +247,7 @@ function ExternalSection() {
       <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
         <Inbox className="size-3.5" /> Lançamentos externos
       </p>
-      <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+      <p className="mt-1 text-xs leading-relaxed text-slate-500">
         Cada conta tem o seu link: quem você escolher lança contas de fornecedores e da equipe por ele, elas chegam aqui sozinhas
         como "a pagar", e o link mostra o que você já pagou. Quem tem o link vê só os lançamentos feitos por ele (valores e status).
       </p>
@@ -261,7 +261,7 @@ function ExternalSection() {
         }}
       >
         {user ? (
-          <details className="text-[11px] text-slate-500">
+          <details className="text-xs text-slate-500">
             <summary className="cursor-pointer font-semibold">Avançado</summary>
             <div className="mt-2 space-y-2">{fields}</div>
           </details>
@@ -289,7 +289,7 @@ function ExternalSection() {
             <div className="mt-2 flex items-center justify-end gap-2">
               {confirmRotate ? (
                 <>
-                  <span className="text-[11px] text-slate-500">O link antigo para de funcionar.</span>
+                  <span className="text-xs text-slate-500">O link antigo para de funcionar.</span>
                   <Button size="sm" variant="ghost" onClick={() => setConfirmRotate(false)}>
                     Cancelar
                   </Button>
@@ -298,13 +298,13 @@ function ExternalSection() {
                   </Button>
                 </>
               ) : (
-                <button type="button" className="text-[11px] font-semibold text-slate-400 hover:text-primary" onClick={() => setConfirmRotate(true)}>
+                <button type="button" className="text-xs font-semibold text-slate-500 hover:text-primary" onClick={() => setConfirmRotate(true)}>
                   Trocar link (se vazou)
                 </button>
               )}
             </div>
           ) : null}
-          <p className="mt-2 text-[11px] text-slate-500">
+          <p className="mt-2 text-xs text-slate-500">
             {status.error
               ? status.error
               : status.lastSync
@@ -314,8 +314,8 @@ function ExternalSection() {
           </p>
         </>
       ) : null}
-      {link ? <p className="mt-1 text-[11px] break-all text-primary">{link}</p> : null}
-      {message ? <p className="mt-1 text-[11px] font-semibold text-emerald-700">{message}</p> : null}
+      {link ? <p className="mt-1 text-xs break-all text-primary">{link}</p> : null}
+      {message ? <p className="mt-1 text-xs font-semibold text-emerald-700">{message}</p> : null}
     </div>
   );
 }
@@ -334,7 +334,7 @@ function ExactAlarmHint() {
   if (!isNativeApp() || status === "granted") return null;
   return (
     <div className="flex items-center justify-between gap-3 rounded-2xl bg-amber-50 px-3 py-2.5 ring-1 ring-amber-200">
-      <p className="text-[11px] text-amber-800">Para tocar no horário certo, permita "Alarmes e lembretes" para o Clézio.</p>
+      <p className="text-xs text-amber-800">Para tocar no horário certo, permita "Alarmes e lembretes" para o Clézio.</p>
       <Button size="sm" variant="secondary" className="shrink-0" onClick={openExactAlarmSettings}>
         Permitir
       </Button>
@@ -370,7 +370,7 @@ function PushAlarms() {
       <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
         <BellRing className="size-3.5" /> Alarme com a tela desligada
       </p>
-      <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+      <p className="mt-1 text-xs leading-relaxed text-slate-500">
         {availability === "needs-home-screen"
           ? "No iPhone: toque em Compartilhar → Adicionar à Tela de Início, abra o Clézio pelo ícone e volte aqui."
           : availability === "denied"
@@ -408,7 +408,7 @@ function PushAlarms() {
           )}
         </div>
       ) : null}
-      {message ? <p className="mt-2 text-[11px] font-semibold text-primary">{message}</p> : null}
+      {message ? <p className="mt-2 text-xs font-semibold text-primary">{message}</p> : null}
     </div>
   );
 }

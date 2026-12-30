@@ -74,14 +74,14 @@ export default function ReceiptsArchive() {
     <Card>
       <div className="mb-3">
         <h2 className="text-[15px] font-bold text-primary-dark">Comprovantes</h2>
-        <p className="text-[11px] text-slate-500">
+        <p className="text-xs text-slate-500">
           Todos os comprovantes das baixas e recebimentos, guardados no servidor. Toque para ver e enviar.
         </p>
       </div>
 
       <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
         <label className="relative block">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -100,12 +100,12 @@ export default function ReceiptsArchive() {
       </div>
 
       {serverState === "loading" ? (
-        <p className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-500">
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
           <Loader2 className="size-3 animate-spin" /> Buscando comprovantes antigos no servidor…
         </p>
       ) : null}
       {serverState === "error" ? (
-        <p className="mt-2 text-[11px] text-amber-700">
+        <p className="mt-2 text-xs text-amber-700">
           Sem conexão com o servidor: mostrando só os comprovantes das contas que estão no app.
         </p>
       ) : null}
@@ -145,7 +145,7 @@ export default function ReceiptsArchive() {
                 <h3 className="text-xs font-bold text-primary-dark">
                   {group.month === "sem-data" ? "Sem data" : capitalize(monthLabel(group.month))}
                 </h3>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-xs text-slate-500">
                   {group.paid > 0 ? `pago ${brl(group.paid)}` : ""}
                   {group.paid > 0 && group.received > 0 ? " · " : ""}
                   {group.received > 0 ? `recebido ${brl(group.received)}` : ""}
@@ -168,7 +168,7 @@ export default function ReceiptsArchive() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold text-primary-dark">{entry.creditor}</span>
-                        <span className="block truncate text-[11px] text-slate-500">
+                        <span className="block truncate text-xs text-slate-500">
                           {entry.date ? entry.date.split("-").reverse().join("/") : "sem data"}
                           {entry.category ? ` · ${entry.category}` : ""}
                           {entry.paidWith ? ` · ${entry.paidWith}` : ""}

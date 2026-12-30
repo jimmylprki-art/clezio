@@ -121,7 +121,7 @@ export default function Bills({ openNew = false, focusSearch = false }) {
         ]}
       >
         {snapshot.overdueCount > 0 ? (
-          <p className="mt-3 flex items-center gap-1.5 rounded-2xl bg-red-500/20 px-3 py-2 text-[11px] font-semibold text-white">
+          <p className="mt-3 flex items-center gap-1.5 rounded-2xl bg-red-500/20 px-3 py-2 text-xs font-semibold text-white">
             <AlertTriangle className="size-3.5 shrink-0" /> {snapshot.overdueCount} boleto(s) vencido(s) — o alarme continua até a quitação.
           </p>
         ) : null}
@@ -140,14 +140,14 @@ export default function Bills({ openNew = false, focusSearch = false }) {
               <dd><Money value={interest.total} className="text-base font-bold text-red-700" /></dd>
             </div>
           </dl>
-          <p className="mt-2 text-[11px] text-slate-500">
+          <p className="mt-2 text-xs text-slate-500">
             Boletos {brl(interest.bills.total)} · Cartões {brl(interest.cards.total)}. É o que os comprovantes mostram acima do valor original.
           </p>
         </div>
       ) : null}
 
       <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+        <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-500" aria-hidden />
         <Input
           type="search"
           autoFocus={focusSearch}
@@ -301,13 +301,13 @@ export function ReceiptChips({ bill }) {
           key={payment.receiptId}
           type="button"
           onClick={() => setOpen(payment.receiptId)}
-          className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
+          className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-100"
         >
           <Receipt className="size-3" /> Comprovante {payment.date ? payment.date.slice(8, 10) + "/" + payment.date.slice(5, 7) : ""} · {brl(payment.amount)}{payment.paidWith ? ` · ${payment.paidWith}` : ""}
         </button>
       ))}
       {without.map((payment, index) => (
-        <span key={`${payment.date}-${index}`} className="rounded-xl bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
+        <span key={`${payment.date}-${index}`} className="rounded-xl bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
           Sem comprovante {payment.date ? `${payment.date.slice(8, 10)}/${payment.date.slice(5, 7)}` : ""} · {brl(payment.amount)}{payment.paidWith ? ` · ${payment.paidWith}` : ""}: {payment.noReceipt}
         </span>
       ))}
@@ -334,7 +334,7 @@ function PasteButton({ onPaste }) {
       <Button type="button" size="sm" variant="secondary" onClick={paste}>
         <ClipboardPaste className="size-3.5" /> Colar código
       </Button>
-      {failed ? <span className="text-[11px] text-amber-700">Não achei um código copiado. Copie e tente de novo, ou segure o dedo no campo.</span> : null}
+      {failed ? <span className="text-xs text-amber-700">Não achei um código copiado. Copie e tente de novo, ou segure o dedo no campo.</span> : null}
     </div>
   );
 }
@@ -369,7 +369,7 @@ export function BarcodeBox({ bill, onSave }) {
         />
         <PasteButton onPaste={setDraft} />
         <div className="flex items-center justify-between gap-2">
-          <span className={`text-[11px] ${digits && !barcodeLooksValid(digits) ? "text-amber-600" : "text-slate-400"}`}>
+          <span className={`text-xs ${digits && !barcodeLooksValid(digits) ? "text-amber-600" : "text-slate-500"}`}>
             {digits ? `${digits.length} números${barcodeLooksValid(digits) ? "" : " · boleto tem 47 ou 48"}` : "Só os números contam"}
           </span>
           <div className="flex gap-1">
@@ -393,7 +393,7 @@ export function BarcodeBox({ bill, onSave }) {
 
   if (!code) {
     return onSave ? (
-      <button type="button" onClick={() => setEditing(true)} className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline">
+      <button type="button" onClick={() => setEditing(true)} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
         <Barcode className="size-3.5" /> Adicionar código de barras
       </button>
     ) : null;
@@ -401,13 +401,13 @@ export function BarcodeBox({ bill, onSave }) {
 
   return (
     <div className="mt-2 flex items-center gap-2 rounded-2xl bg-slate-50 px-3 py-2">
-      <Barcode className="size-4 shrink-0 text-slate-400" />
-      <p className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-600" title={formatBarcode(code)}>
+      <Barcode className="size-4 shrink-0 text-slate-500" />
+      <p className="min-w-0 flex-1 truncate font-mono text-xs text-slate-600" title={formatBarcode(code)}>
         {formatBarcode(code)}
         {barcodeIsValid(code) ? null : <span className="block font-sans text-amber-700">Confira: lido errado</span>}
       </p>
       {onSave ? (
-        <button type="button" className="text-[11px] font-semibold text-slate-400 hover:text-primary" onClick={() => { setDraft(formatBarcode(code)); setEditing(true); }}>
+        <button type="button" className="text-xs font-semibold text-slate-500 hover:text-primary" onClick={() => { setDraft(formatBarcode(code)); setEditing(true); }}>
           editar
         </button>
       ) : null}
@@ -437,13 +437,13 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
             <Badge tone={STATUS_TONE[status]}>{BILL_STATUS_LABELS[status]}</Badge>
             {bill.installment ? <Badge tone="neutral">Parcela {bill.installment.number}/{bill.installment.of}</Badge> : null}
           </div>
-          <p className="mt-0.5 text-[11px] text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-500">
             {bill.category} · {bill.subcategory} · vence {dayLabel(bill.dueDate)}
           </p>
         </div>
         <div className="text-right">
           <Money value={remaining > 0 ? remaining : bill.totalAmount} className="block text-base font-extrabold text-primary-dark" />
-          <p className={`text-[11px] font-bold whitespace-nowrap ${tone ? DUE_TEXT[tone] : "text-slate-400"}`}>
+          <p className={`text-xs font-bold whitespace-nowrap ${tone ? DUE_TEXT[tone] : "text-slate-500"}`}>
             {isBillSettled(bill) ? "quitado" : dueLabel(bill.dueDate)}
           </p>
         </div>
@@ -455,7 +455,7 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
           color={status === "paid" ? "#059669" : status === "partial" ? "#d97706" : "#2563eb"}
           label={`${bill.creditor}: ${Math.round(billProgress(bill) * 100)}% pago`}
         />
-        <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
+        <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
           <span>
             pago <Money value={bill.paidAmount} /> de <Money value={bill.totalAmount} />
           </span>
@@ -474,10 +474,10 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
         </div>
       </div>
 
-      {bill.notes ? <p className="mt-2 rounded-xl bg-slate-50 px-2 py-1 text-[11px] text-slate-500">{bill.notes}</p> : null}
+      {bill.notes ? <p className="mt-2 rounded-xl bg-slate-50 px-2 py-1 text-xs text-slate-500">{bill.notes}</p> : null}
 
       {billInterest(bill) > 0 ? (
-        <p className="mt-2 text-[11px] font-semibold text-red-700">
+        <p className="mt-2 text-xs font-semibold text-red-700">
           Original {brl(bill.totalAmount)} · juros e multa {brl(billInterest(bill))} · pago {brl(round2(bill.paidAmount + billInterest(bill)))}
         </p>
       ) : null}
@@ -681,7 +681,7 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
             <span className="font-semibold">{brl(Math.max(0, remaining - parsed))}</span>
           </p>
           {isCard ? null : (
-            <p className="mt-2 flex items-center gap-1 text-[11px]">
+            <p className="mt-2 flex items-center gap-1 text-xs">
               <CalendarClock className="size-3" />
               {willSettle ? "Quitação total: o alarme é desligado." : "Parcial: o alarme segue ativo."}
             </p>
@@ -729,7 +729,7 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
             <Receipt className="size-3.5" /> {receiving ? "Comprovante do recebimento" : "Comprovante de pagamento"}{" "}
             <span className="text-red-600">*</span>
           </p>
-          <p className="mt-0.5 text-[11px] text-slate-500">Obrigatório: foto, print ou PDF do comprovante do banco.</p>
+          <p className="mt-0.5 text-xs text-slate-500">Obrigatório: foto, print ou PDF do comprovante do banco.</p>
           <input ref={fileRef} type="file" accept={IMAGE_OR_PDF} className="hidden" onChange={pick} />
           {photo ? (
             <div className="mt-2 flex items-center gap-3">

@@ -52,7 +52,7 @@ export default function AppSettings() {
             Salvar
           </Button>
         </form>
-        <p className="text-[11px] text-slate-500">Muda dentro do app. O nome embaixo do ícone é escolhido ao adicionar à tela inicial.</p>
+        <p className="text-xs text-slate-500">Muda dentro do app. O nome embaixo do ícone é escolhido ao adicionar à tela inicial.</p>
         <CheckRow label="Letras e ícones maiores" checked={Boolean(settings.bigText)} onChange={(bigText) => actions.setSettings({ bigText })} />
       </Box>
 
@@ -65,7 +65,7 @@ export default function AppSettings() {
             onChange={(show) => actions.setSettings({ hiddenParts: show ? hidden.filter((id) => id !== part.id) : [...hidden, part.id] })}
           />
         ))}
-        <p className="text-[11px] text-slate-500">Esconder não apaga nada. As partes do Início se escolhem no próprio Início.</p>
+        <p className="text-xs text-slate-500">Esconder não apaga nada. As partes do Início se escolhem no próprio Início.</p>
       </Box>
 
       <PinBox />
@@ -148,7 +148,7 @@ function PinBox() {
 
   return (
     <Box icon={KeyRound} title="Senha do app">
-      <p className="text-[11px] leading-relaxed text-slate-500">
+      <p className="text-xs leading-relaxed text-slate-500">
         Números, de 4 a 8. Protege a tela se alguém pegar o celular e libera a baixa sem comprovante. Se esquecer, saia da conta e entre com o e-mail.
       </p>
       {mode ? (

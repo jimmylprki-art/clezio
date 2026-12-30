@@ -44,7 +44,7 @@ export default function Categories() {
           <SectionHeading icon={Tags} title="Assinaturas detectadas" hint={`${subs.length} cobrança(s) no mês`} />
           <div className="flex items-baseline justify-between">
             <Money value={subsTotal} className="text-2xl font-extrabold text-amber-800" />
-            <p className="text-[11px] text-amber-700">
+            <p className="text-xs text-amber-700">
               {pct(subsTotal / (total || 1))} do gasto do mês
             </p>
           </div>
@@ -85,7 +85,7 @@ export default function Categories() {
                     <span className="mt-0.5 size-3 shrink-0 rounded-full" style={{ backgroundColor: color }} />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-primary-dark">{entry.category}</p>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-xs text-slate-500">
                         {pct(share)} do mês · {entry.subcategories.length} subcategoria(s)
                         {entry.fromBills > 0 ? ` · ${brl(entry.fromBills)} em boletos` : ""}
                       </p>
@@ -93,7 +93,7 @@ export default function Categories() {
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <Money value={entry.total} className="text-sm font-extrabold text-primary-dark" />
-                    {isOpen ? <ChevronUp className="size-4 text-slate-400" /> : <ChevronDown className="size-4 text-slate-400" />}
+                    {isOpen ? <ChevronUp className="size-4 text-slate-500" /> : <ChevronDown className="size-4 text-slate-500" />}
                   </div>
                 </button>
 
@@ -123,14 +123,14 @@ export default function Categories() {
                 ) : (
                   <div className="mt-2 flex items-center justify-between gap-2">
                     {budget ? (
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-xs text-slate-500">
                         meta {brl(budget)} ·{" "}
                         <span className={entry.total > budget ? "font-semibold text-red-600" : "font-semibold text-emerald-600"}>
                           {entry.total > budget ? `${pct((entry.total - budget) / budget)} acima` : `${pct(1 - entry.total / budget)} abaixo`}
                         </span>
                       </p>
                     ) : (
-                      <p className="flex items-center gap-1 text-[11px] text-slate-400">
+                      <p className="flex items-center gap-1 text-xs text-slate-500">
                         <Target className="size-3" /> sem meta definida
                       </p>
                     )}
@@ -140,7 +140,7 @@ export default function Categories() {
                         setEditing(entry.category);
                         setDraft(moneyText(budget));
                       }}
-                      className="text-[11px] font-semibold text-primary hover:underline"
+                      className="text-xs font-semibold text-primary hover:underline"
                     >
                       {budget ? "ajustar meta" : "definir meta"}
                     </button>
@@ -169,7 +169,7 @@ export default function Categories() {
           Cada categoria soma as compras do mês <strong>e</strong> o valor já pago de boletos daquela categoria — somar o
           boleto cheio duplicaria a fatura do cartão. Boletos ainda não pagos aparecem no saldo em aberto, não como gasto.
         </p>
-        <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-500">
+        <div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-1">
             <Wallet className="size-3" /> compras: <Money value={snapshot.expensesTotal} />
           </span>
