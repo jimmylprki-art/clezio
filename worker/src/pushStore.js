@@ -37,11 +37,17 @@ export function createMemoryPushStore() {
     async cleanup(now) {
       for (const [key, alarm] of alarms) if (alarm.at < now - KEEP_SENT_MS) alarms.delete(key);
     },
-    async putReceipt(uid, id, photo) {
-      receipts.set(`${uid}|${id}`, photo);
+    async putReceipt(uid, id, photo, meta = null) {
+      receipts.set(`${uid}|${id}`, { photo, meta, createdAt: new Date().toISOString() });
     },
     async getReceipt(uid, id) {
-      return receipts.get(`${uid}|${id}`) ?? null;
+      return receipts.get(`${uid}|${id}`)?.photo ?? null;
+    },
+    async listReceipts(uid) {
+      return [...receipts]
+        .filter(([key]) => key.startsWith(`${uid}|`))
+        .map(([key, value]) => ({ id: key.slice(uid.length + 1), createdAt: value.createdAt, meta: value.meta }))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     },
     _alarms: alarms,
   };
@@ -81,7 +87,14 @@ export function createD1PushStore(db) {
   if (!db) throw new Error("D1 não configurado: falta o binding DB no wrangler.toml");
   const ensure = () => {
     if (!schemaReady.has(db)) {
-      const pending = db.batch(SCHEMA.map((sql) => db.prepare(sql)));
+      const pending = db.batch(SCHEMA.map((sql) => db.prepare(sql))).then(async () => {
+        // Descrição curta de cada comprovante (quem, quanto, quando) para a lista.
+        try {
+          await db.prepare(`ALTER TABLE receipts ADD COLUMN meta TEXT`).run();
+        } catch {
+          /* a coluna já existe */
+        }
+      });
       schemaReady.set(db, pending);
       pending.catch(() => schemaReady.delete(db));
     }
@@ -140,9 +153,28 @@ export function createD1PushStore(db) {
       await ensure();
       await db.prepare(`DELETE FROM push_alarms WHERE at < ?1`).bind(now - KEEP_SENT_MS).run();
     },
-    async putReceipt(uid, id, photo) {
+    async putReceipt(uid, id, photo, meta = null) {
       await ensure();
-      await db.prepare(`INSERT INTO receipts (uid, id, photo, created_at) VALUES (?1, ?2, ?3, ?4)`).bind(uid, id, photo, new Date().toISOString()).run();
+      await db
+        .prepare(`INSERT INTO receipts (uid, id, photo, created_at, meta) VALUES (?1, ?2, ?3, ?4, ?5)`)
+        .bind(uid, id, photo, new Date().toISOString(), meta ? JSON.stringify(meta) : null)
+        .run();
+    },
+    async listReceipts(uid) {
+      await ensure();
+      const { results } = await db
+        .prepare(`SELECT id, created_at, meta FROM receipts WHERE uid = ?1 ORDER BY created_at DESC LIMIT 3000`)
+        .bind(uid)
+        .all();
+      return results.map((row) => {
+        let meta = null;
+        try {
+          meta = row.meta ? JSON.parse(row.meta) : null;
+        } catch {
+          meta = null;
+        }
+        return { id: row.id, createdAt: row.created_at, meta };
+      });
     },
     async getReceipt(uid, id) {
       await ensure();

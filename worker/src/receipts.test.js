@@ -47,3 +47,20 @@ describe("comprovantes", () => {
     expect(bad.status).toBe(400);
   });
 });
+
+describe("lista de comprovantes", () => {
+  it("lista só os da própria conta, com a descrição limpa", async () => {
+    const { keys, token } = await signer();
+    const env = { FIREBASE_PROJECT_ID: "proj", __TEST_KEYS__: keys, __TEST_PUSH_STORE__: createMemoryPushStore() };
+    const ana = await token("ana");
+    const meta = { creditor: "Enel", amount: "245.9", date: "2026-12-10T10:00", category: "Moradia", lixo: "x".repeat(5000) };
+    await worker.fetch(req("/api/receipts", ana, { method: "POST", body: JSON.stringify({ photo: PHOTO, meta }) }), env);
+    await worker.fetch(req("/api/receipts", await token("bia"), { method: "POST", body: JSON.stringify({ photo: PHOTO }) }), env);
+    const res = await worker.fetch(req("/api/receipts", ana), env);
+    const { items } = await res.json();
+    expect(items).toHaveLength(1);
+    expect(items[0].meta).toEqual({ kind: "payment", direction: "pay", creditor: "Enel", category: "Moradia", date: "2026-12-10", amount: 245.9 });
+    expect(items[0].photo).toBeUndefined();
+    expect((await worker.fetch(req("/api/receipts"), env)).status).toBe(401);
+  });
+});

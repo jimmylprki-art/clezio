@@ -2,10 +2,28 @@
  * Comprovantes de pagamento (foto), por conta. A foto fica aqui e não na
  * nuvem do app: o documento da conta no Firestore tem limite de 1 MB.
  *
- *   POST /api/receipts        { photo }  → { id }     (login)
- *   GET  /api/receipts/:id                → { photo }  (login, só da própria conta)
+ *   POST /api/receipts        { photo, meta? } → { id }   (login)
+ *   GET  /api/receipts                          → { items: [{ id, createdAt, meta }] } (login, só da própria conta)
+ *   GET  /api/receipts/:id                      → { photo }  (login, só da própria conta)
  */
 const MAX_PHOTO = 1_200_000; // data URL; o app comprime para bem menos que isso
+
+/** Só os campos esperados, curtos: quem, quanto, quando, categoria, tipo. */
+export function cleanMeta(meta) {
+  if (!meta || typeof meta !== "object") return null;
+  const text = (value, max) => (value === undefined || value === null ? undefined : String(value).slice(0, max));
+  const out = {
+    kind: meta.kind === "photo" ? "photo" : "payment",
+    direction: meta.direction === "receive" ? "receive" : "pay",
+    creditor: text(meta.creditor, 80),
+    category: text(meta.category, 40),
+    paidWith: text(meta.paidWith, 40),
+    date: /^\d{4}-\d{2}-\d{2}/.test(String(meta.date ?? "")) ? String(meta.date).slice(0, 10) : undefined,
+    amount: Number.isFinite(Number(meta.amount)) ? Math.round(Number(meta.amount) * 100) / 100 : undefined,
+    billId: text(meta.billId, 60),
+  };
+  return Object.fromEntries(Object.entries(out).filter(([, value]) => value !== undefined));
+}
 
 const reply = (body, status, headers = {}) =>
   new Response(JSON.stringify(body), {
@@ -47,8 +65,11 @@ export async function handleReceipts(request, env, store, { siteOrigin, verify }
     if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]/.test(photo)) return reply({ error: "invalid_photo" }, 400, headers);
     if (photo.length > MAX_PHOTO) return reply({ error: "photo_too_large" }, 413, headers);
     const id = newReceiptId();
-    await store.putReceipt(uid, id, photo);
+    await store.putReceipt(uid, id, photo, cleanMeta(body.meta));
     return reply({ id }, 201, headers);
+  }
+  if (path === "/api/receipts" && request.method === "GET") {
+    return reply({ items: await store.listReceipts(uid) }, 200, headers);
   }
   const match = /^\/api\/receipts\/([A-Za-z0-9-]{8,80})$/.exec(path);
   if (match && request.method === "GET") {

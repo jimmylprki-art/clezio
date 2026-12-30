@@ -38,8 +38,14 @@ async function call(path, init = {}) {
   return data;
 }
 
-export async function uploadReceipt(photo) {
-  return (await call("/api/receipts", { method: "POST", body: JSON.stringify({ photo }) })).id;
+/** meta: { kind: "payment" | "photo", creditor, amount, date, category, paidWith, direction, billId } */
+export async function uploadReceipt(photo, meta = null) {
+  return (await call("/api/receipts", { method: "POST", body: JSON.stringify({ photo, ...(meta ? { meta } : {}) }) })).id;
+}
+
+/** Todos os comprovantes guardados no servidor desta conta (sem as fotos). */
+export async function listReceipts() {
+  return (await call("/api/receipts")).items ?? [];
 }
 
 export async function getReceipt(id) {

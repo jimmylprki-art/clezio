@@ -3,6 +3,7 @@ import AppShell from "./components/AppShell.jsx";
 import Assistant from "./components/Assistant.jsx";
 import Bills from "./components/Bills.jsx";
 import Cards from "./components/Cards.jsx";
+import ReceiptsArchive from "./components/ReceiptsArchive.jsx";
 import Categories from "./components/Categories.jsx";
 import EventModal from "./components/EventModal.jsx";
 import Help from "./components/Help.jsx";
@@ -76,6 +77,7 @@ export default function App() {
           {shownSection === "bills" ? <Bills key={visit} openNew={Boolean(options.openNew)} focusSearch={Boolean(options.focusSearch)} /> : null}
           {shownSection === "cards" ? <Cards /> : null}
           {shownSection === "categories" ? <Categories /> : null}
+          {shownSection === "receipts" ? <ReceiptsArchive /> : null}
         </div>
       ) : null}
       {tab === "team" ? <Team /> : null}
