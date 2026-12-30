@@ -83,7 +83,7 @@ export function Segmented({ options, value, onChange }) {
           type="button"
           onClick={() => onChange(option.id)}
           className={cx(
-            "flex min-w-fit flex-1 items-center justify-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold whitespace-nowrap transition",
+            "flex min-w-fit flex-1 items-center justify-center gap-1 rounded-xl px-2.5 py-2 text-xs sm:px-3 font-semibold whitespace-nowrap transition",
             value === option.id ? "bg-primary text-white" : "text-slate-500 hover:text-primary",
           )}
         >

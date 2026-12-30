@@ -8,6 +8,7 @@ import { ReceiptViewer } from "./Bills.jsx";
 import { Button, Card, EmptyState, Input, Select } from "./ui/primitives.jsx";
 
 const MAX_SEND = 30;
+const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Financeiro › Comprovantes: todos os comprovantes guardados, para achar e enviar quando precisar. */
 export default function ReceiptsArchive() {
@@ -92,7 +93,7 @@ export default function ReceiptsArchive() {
           <option value="">Todos os meses</option>
           {months.map((key) => (
             <option key={key} value={key}>
-              {monthLabel(key)}
+              {capitalize(monthLabel(key))}
             </option>
           ))}
         </Select>
@@ -141,8 +142,8 @@ export default function ReceiptsArchive() {
           {groups.map((group) => (
             <section key={group.month}>
               <div className="mb-1.5 flex items-baseline justify-between gap-2">
-                <h3 className="text-xs font-bold capitalize text-primary-dark">
-                  {group.month === "sem-data" ? "Sem data" : monthLabel(group.month)}
+                <h3 className="text-xs font-bold text-primary-dark">
+                  {group.month === "sem-data" ? "Sem data" : capitalize(monthLabel(group.month))}
                 </h3>
                 <p className="text-[11px] text-slate-500">
                   {group.paid > 0 ? `pago ${brl(group.paid)}` : ""}
