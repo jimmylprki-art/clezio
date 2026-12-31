@@ -76,7 +76,7 @@ export default function Preferences({ open, onClose }) {
           title="Alarmes de vencimento"
           description={
             isNativeApp()
-              ? "A partir das 09:30, mesmo com a tela desligada: 10, 7 e 1 dia antes; no vencimento e em atraso repete a cada 2 horas até 17:30, com som de despertador."
+              ? "A partir da hora em que você lançou a conta (entre 08:00 e 20:00), mesmo com a tela desligada: 10, 7 e 1 dia antes; no vencimento e em atraso repete a cada 2 horas, com som de despertador."
               : "Contas: 10, 7 e 1 dia antes e no vencimento. Compromissos: 3 dias antes, 1 dia antes e no dia (com o app aberto)."
           }
           checked={settings.alertsEnabled}
@@ -378,8 +378,8 @@ function PushAlarms() {
             : availability === "unsupported"
               ? "Este navegador não recebe alarmes por push. Use o Chrome no Android ou o Clézio na Tela de Início do iPhone."
               : on
-                ? "Ligado neste aparelho: o servidor manda o alarme a partir das 09:30 (repete a cada 2 horas no vencimento e em atraso), mesmo com o app fechado."
-                : "Receba os alarmes a partir das 09:30 mesmo com o app fechado e a tela desligada."}
+                ? "Ligado neste aparelho: o servidor manda o alarme a partir da hora em que a conta foi lançada, entre 08:00 e 20:00 (repete a cada 2 horas no vencimento e em atraso), mesmo com o app fechado."
+                : "Receba os alarmes a partir da hora em que lançou a conta, mesmo com o app fechado e a tela desligada."}
       </p>
       {availability === "ready" ? (
         <div className="mt-2 flex flex-wrap gap-2">

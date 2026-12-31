@@ -2,7 +2,7 @@
  * Motor de alarmes.
  *
  * Regra do manifesto: os lembretes disparam 10 dias antes, 7 dias antes,
- * 1 dia antes e no dia do vencimento (09:30) — e continuam ativos até que o
+ * 1 dia antes e no dia do vencimento — e continuam ativos até que o
  * saldo total do boleto seja quitado, inclusive com baixa parcial.
  *
  * Como um app web só roda com a aba aberta, o alarme é disparado na primeira
