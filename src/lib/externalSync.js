@@ -75,7 +75,15 @@ export function createExternalClient({ url, ownerKey, getToken }, fetchImpl = (.
   return {
     configured,
     fetchInbox: async () => (await call("/api/inbox")).entries ?? [],
-    ack: (ids) => call("/api/inbox/ack", { method: "POST", body: { ids } }),
+    /** Caixa completa: lançamentos, cadastros e notas fiscais enviadas pelo link. */
+    fetchAll: async () => {
+      const data = await call("/api/inbox");
+      return { entries: data.entries ?? [], registrations: data.registrations ?? [], invoices: data.invoices ?? [] };
+    },
+    ack: (ids, { registrationIds = [], invoiceIds = [] } = {}) =>
+      call("/api/inbox/ack", { method: "POST", body: { ids, registrationIds, invoiceIds } }),
+    publishInvoices: (requests) => call("/api/invoices", { method: "PUT", body: { requests } }),
+    getInvoicePhoto: async (id) => (await call(`/api/invoice-photo/${encodeURIComponent(id)}`)).photo,
     publishPayees: (payees) => call("/api/payees", { method: "PUT", body: { payees } }),
     sendStatus: (updates) => call("/api/status", { method: "POST", body: { updates } }),
     getLink: async () => (await call("/api/link")).url,

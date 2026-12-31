@@ -9,10 +9,14 @@
  *   GET  /api/payees        lista de quem recebe (sem chave Pix de funcionário)
  *   GET  /api/entries       lançamentos do link com status (sem foto nem chave Pix)
  *   POST /api/inbox         novo lançamento
+ *   POST /api/register      cadastro de quem recebe (chave Pix, telefone, CPF/CNPJ)
+ *   GET  /api/invoices      notas fiscais pendentes (Pix pago sem NF)
+ *   POST /api/invoices/attach  anexa a NF de um pagamento pendente
  * Dono — `Authorization: Bearer OWNER_KEY` ou o token de login de uma conta
  * listada em OWNER_UIDS, só a partir do site do Clézio:
  *   GET  /api/inbox  ·  POST /api/inbox/ack  ·  PUT /api/payees
  *   POST /api/status ·  GET /api/photo/:id   ·  GET /api/link
+ *   PUT  /api/invoices (pedidos de NF) · GET /api/invoice-photo/:id
  */
 import { parseMoney } from "../../src/lib/format.js";
 import { formPage, errorPage } from "./form.js";
@@ -141,6 +145,59 @@ export function publicPayees(payees) {
   }));
 }
 
+/**
+ * Cadastro enviado pelo link: pessoa nova ou dados (chave Pix, telefone,
+ * CPF/CNPJ) de alguém já cadastrado. No app, chave Pix diferente da que já
+ * existe só vale depois que o dono aceita.
+ */
+export function validateRegistration(body, payees, now = new Date()) {
+  const kind = body?.kind;
+  if (!KINDS.includes(kind)) return { error: "invalid", field: "kind" };
+  let payeeId = body.payeeId ? text(body.payeeId, 80) : null;
+  const listed = payeeId ? payees.find((p) => p.id === payeeId && p.kind === kind) : null;
+  if (payeeId && !listed) return { error: "unknown_payee", field: "payeeId" };
+  const name = listed ? listed.name : text(body.name, 80);
+  if (!name) return { error: "invalid", field: "name" };
+  const pixKey = text(body.pixKey, 120);
+  const phone = text(body.phone, 30).replace(/[^\d+()\s-]/g, "");
+  const document = text(body.document, 20).replace(/[^\d./-]/g, "");
+  if (listed && !pixKey && !phone && !document) return { error: "invalid", field: "pixKey" };
+  if (!listed) payeeId = null;
+  return {
+    registration: {
+      id: uid().replace(/^ext-/, "reg-"),
+      createdAt: now.toISOString(),
+      submittedBy: text(body.submittedBy, 60),
+      kind,
+      payeeId,
+      name,
+      pixKey,
+      phone,
+      document,
+      notes: text(body.notes, 200),
+    },
+  };
+}
+
+/** Pedidos de nota fiscal publicados pelo dono (o id é o do pagamento no app). */
+function sanitizeInvoiceRequests(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .slice(0, 200)
+    .filter((r) => r && typeof r.id === "string" && r.id && r.payeeName)
+    .map((r) => ({
+      id: r.id.slice(0, 80),
+      payeeId: r.payeeId ? text(r.payeeId, 80) : null,
+      payeeName: text(r.payeeName, 80),
+      amount: Math.max(0, Math.round((Number(r.amount) || 0) * 100) / 100),
+      paidAt: /^\d{4}-\d{2}-\d{2}$/.test(String(r.paidAt ?? "")) ? String(r.paidAt) : null,
+      description: text(r.description, 120),
+    }));
+}
+
+const MAX_INVOICE = 700_000;
+const INVOICE_FILE = /^data:(image\/(jpeg|png|webp)|application\/pdf);base64,[A-Za-z0-9+/]/;
+
 function sanitizePayees(list) {
   if (!Array.isArray(list)) return [];
   return list
@@ -206,7 +263,8 @@ export async function handleInbox(request, env, store, { siteOrigin, verifyUser 
   const ownerRoutes = (path === "/api/inbox" && request.method !== "POST") || request.method === "OPTIONS";
   const isOwner =
     ownerRoutes || path === "/api/inbox/ack" || path === "/api/status" || path === "/api/link" || path === "/api/link/rotate" ||
-    path.startsWith("/api/photo/") || path === "/api/admin/links/revoke-all" || (path === "/api/payees" && request.method === "PUT");
+    path.startsWith("/api/photo/") || path === "/api/admin/links/revoke-all" || (path === "/api/payees" && request.method === "PUT") ||
+    (path === "/api/invoices" && request.method === "PUT") || path.startsWith("/api/invoice-photo/");
 
   if (isOwner) {
     const origin = request.headers.get("Origin");
@@ -238,13 +296,43 @@ export async function handleInbox(request, env, store, { siteOrigin, verifyUser 
     if (tenant === null) return reply({ error: "unauthorized" }, 401, headers);
 
     if (path === "/api/inbox" && request.method === "GET") {
-      return reply({ entries: await store.listPending(tenant) }, 200, headers);
+      return reply(
+        {
+          entries: await store.listPending(tenant),
+          registrations: await store.listRegistrations(tenant),
+          invoices: await store.listSentInvoices(tenant),
+        },
+        200,
+        headers,
+      );
     }
     if (path === "/api/inbox/ack" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
-      const ids = Array.isArray(body.ids) ? body.ids.filter((id) => typeof id === "string").slice(0, 500) : [];
-      await store.markImported(tenant, ids, new Date().toISOString());
-      return reply({ ok: true, count: ids.length }, 200, headers);
+      const list = (value) => (Array.isArray(value) ? value.filter((id) => typeof id === "string").slice(0, 500) : []);
+      const ids = list(body.ids);
+      const registrationIds = list(body.registrationIds);
+      const invoiceIds = list(body.invoiceIds);
+      const at = new Date().toISOString();
+      await store.markImported(tenant, ids, at);
+      await store.markRegistrationsImported(tenant, registrationIds, at);
+      await store.markInvoicesImported(tenant, invoiceIds, at);
+      return reply({ ok: true, count: ids.length + registrationIds.length + invoiceIds.length }, 200, headers);
+    }
+    if (path === "/api/invoices" && request.method === "PUT") {
+      const body = await request.json().catch(() => ({}));
+      const requests = sanitizeInvoiceRequests(body.requests);
+      await store.setInvoiceRequests(tenant, requests, new Date());
+      return reply({ ok: true, count: requests.length }, 200, headers);
+    }
+    if (path.startsWith("/api/invoice-photo/") && request.method === "GET") {
+      let id = "";
+      try {
+        id = decodeURIComponent(path.slice("/api/invoice-photo/".length));
+      } catch {
+        return reply({ error: "not_found" }, 404, headers);
+      }
+      const photo = await store.getInvoicePhoto(tenant, id);
+      return photo ? reply({ photo }, 200, headers) : reply({ error: "not_found" }, 404, headers);
     }
     if (path === "/api/payees" && request.method === "PUT") {
       const body = await request.json().catch(() => ({}));
@@ -319,6 +407,28 @@ export async function handleInbox(request, env, store, { siteOrigin, verifyUser 
     void boletoCode;
     void importedAt;
     return reply({ entry: shown }, 201);
+  }
+  if (path === "/api/register" && request.method === "POST") {
+    const body = await request.json().catch(() => null);
+    if (!body) return reply({ error: "invalid_json" }, 400);
+    const result = validateRegistration(body, await store.getPayees(formTenant), new Date());
+    if (result.error) return reply({ error: result.error, field: result.field }, 400);
+    await store.insertRegistration(formTenant, result.registration);
+    return reply({ registration: { id: result.registration.id, name: result.registration.name, kind: result.registration.kind } }, 201);
+  }
+  if (path === "/api/invoices" && request.method === "GET") {
+    return reply({ invoices: await store.listInvoicesForForm(formTenant, new Date()) }, 200);
+  }
+  if (path === "/api/invoices/attach" && request.method === "POST") {
+    const body = await request.json().catch(() => null);
+    if (!body) return reply({ error: "invalid_json" }, 400);
+    const id = text(body.id, 80);
+    const photo = String(body.photo ?? "");
+    if (!id) return reply({ error: "invalid", field: "id" }, 400);
+    if (!INVOICE_FILE.test(photo)) return reply({ error: "invalid", field: "photo" }, 400);
+    if (photo.length > MAX_INVOICE) return reply({ error: "photo_too_large", field: "photo" }, 413);
+    const ok = await store.attachInvoice(formTenant, id, photo, text(body.submittedBy, 60), new Date());
+    return ok ? reply({ ok: true }, 200) : reply({ error: "not_pending" }, 409);
   }
   return reply({ error: "not_found" }, 404);
 }

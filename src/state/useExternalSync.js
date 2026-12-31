@@ -8,7 +8,10 @@
  *   envia o status para o formulário; sem internet, vai para a fila.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { mergeImported, payeesForPublish, statusChanges, statusMap } from "../lib/externalInbox.js";
+import { mergeImported, mergeRegistrations, payeesForPublish, statusChanges, statusMap } from "../lib/externalInbox.js";
+import { invoiceAttached, invoiceRequestsForPublish } from "../lib/invoices.js";
+import { storeLinkInvoice } from "../lib/linkInvoices.js";
+import { normalizeBill } from "./initialState.js";
 import {
   createExternalClient,
   flushStatusQueue,
@@ -79,22 +82,50 @@ export function useExternalSync(state, setState, ready = true, getToken = null) 
     busy.current = true;
     setStatus((prev) => ({ ...prev, syncing: true }));
     try {
-      const entries = await client.fetchInbox();
+      const { entries, registrations, invoices } = await client.fetchAll();
       let importedIds = [];
       if (entries.length) {
         // Calcula fora do setState para saber o que confirmar; o setState
         // repete a junção sobre o estado mais novo (idempotente por externalId).
         importedIds = mergeImported(stateRef.current, entries).importedIds;
         setState((prev) => mergeImported(prev, entries).state);
-        await client.ack(importedIds);
         // fornecedores novos entram na lista publicada pelo efeito abaixo
         publishedRef.current = null;
+      }
+      // Cadastros do link: pessoa nova entra; chave Pix trocada espera o dono aceitar.
+      let registrationIds = [];
+      if (registrations.length) {
+        registrationIds = mergeRegistrations(stateRef.current, registrations).importedIds;
+        setState((prev) => mergeRegistrations(prev, registrations).state);
+        publishedRef.current = null;
+      }
+      // Notas fiscais anexadas no link: viram comprovante e dão baixa na pendência.
+      const invoiceIds = [];
+      for (const invoice of invoices) {
+        const bill = stateRef.current.bills.find((item) => item.id === invoice.id);
+        if (!bill || bill.invoiceId) {
+          invoiceIds.push(invoice.id);
+          continue;
+        }
+        try {
+          const invoiceId = await storeLinkInvoice(await client.getInvoicePhoto(invoice.id), bill);
+          setState((prev) => ({
+            ...prev,
+            bills: prev.bills.map((item) => (item.id === invoice.id ? normalizeBill({ ...item, ...invoiceAttached(invoiceId, "link") }) : item)),
+          }));
+          invoiceIds.push(invoice.id);
+        } catch {
+          /* sem login ou sem conexão: tenta de novo na próxima sincronização */
+        }
+      }
+      if (importedIds.length || registrationIds.length || invoiceIds.length) {
+        await client.ack(importedIds, { registrationIds, invoiceIds });
       }
       await flushStatusQueue(client);
       notOwnerRef.current = false;
       setStatus({
         lastSync: new Date().toISOString(),
-        imported: importedIds.length,
+        imported: importedIds.length + registrationIds.length + invoiceIds.length,
         error: null,
         pending: pendingStatusCount(),
         syncing: false,
@@ -158,6 +189,24 @@ export function useExternalSync(state, setState, ready = true, getToken = null) 
     }, 1200);
     return () => clearTimeout(timer);
   }, [client, payeesJson, ready]);
+
+  /* Notas fiscais pendentes mudaram → lista "Notas fiscais pendentes" do link. */
+  const invoicesJson = useMemo(() => JSON.stringify(invoiceRequestsForPublish(state.bills)), [state.bills]);
+  const invoicesPublishedRef = useRef(null);
+  useEffect(() => {
+    if (!client.configured || !ready || invoicesPublishedRef.current === invoicesJson) return undefined;
+    const timer = setTimeout(() => {
+      client
+        .publishInvoices(JSON.parse(invoicesJson))
+        .then(() => {
+          invoicesPublishedRef.current = invoicesJson;
+        })
+        .catch(() => {
+          /* servidor antigo ou sem conexão: tenta de novo na próxima mudança */
+        });
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [client, invoicesJson, ready]);
 
   /* Pagamento externo mudou (baixa, desfazer) → status para o formulário.
    * Exclusão não passa por aqui: `removeBill` põe "cancelado" na fila. */

@@ -336,7 +336,8 @@ export default {
           },
         });
       const ip = request.headers.get("CF-Connecting-IP");
-      if (request.method === "POST" && path === "/api/inbox" && ip && rateLimited(`form:${ip}`, FORM_RATE_PER_MINUTE)) {
+      const formPost = request.method === "POST" && (path === "/api/inbox" || path === "/api/register" || path === "/api/invoices/attach");
+      if (formPost && ip && rateLimited(`form:${ip}`, FORM_RATE_PER_MINUTE)) {
         return fail("rate_limited", 429);
       }
       let store;

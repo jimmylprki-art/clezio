@@ -540,6 +540,23 @@ export function FinanceProvider({ children }) {
 
   /* ---------------------------------------------------------------- equipe */
 
+  /** Chave Pix enviada pelo link para alguém já cadastrado: o dono aceita (troca) ou recusa. */
+  const resolveKeyChange = useCallback((id, accept) => {
+    setState((prev) => {
+      const change = (prev.keyChanges ?? []).find((item) => item.id === id);
+      if (!change) return prev;
+      const keyChanges = prev.keyChanges.filter((item) => item.id !== id);
+      if (!accept) return { ...prev, keyChanges };
+      return {
+        ...prev,
+        keyChanges,
+        people: prev.people.map((person) =>
+          person.id === change.personId ? normalizePerson({ ...person, pixKey: change.pixKey, pixKeyType: change.pixKeyType }) : person,
+        ),
+      };
+    });
+  }, []);
+
   const addPerson = useCallback((input) => {
     const person = normalizePerson({ ...input, id: uid("person") });
     setState((prev) => applyRecurring({ ...prev, people: [...prev.people, person] }, new Date()));
@@ -695,6 +712,7 @@ export function FinanceProvider({ children }) {
       removeCustomCategory,
       addCustomItem,
       addDebt,
+      resolveKeyChange,
       receivePayment,
       removeReceivable,
     }),
@@ -704,6 +722,7 @@ export function FinanceProvider({ children }) {
       removeCustomCategory,
       addCustomItem,
       addDebt,
+      resolveKeyChange,
       receivePayment,
       removeReceivable,
       addPerson,

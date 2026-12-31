@@ -144,6 +144,8 @@ export function createInitialState({ seeded = true } = {}) {
     customCategories: [],
     receivables: [],
     events: [],
+    // Chave Pix nova enviada pelo link para alguém já cadastrado: só vale depois que o dono aceita.
+    keyChanges: [],
     settings: {
       income: 0,
       privacyMode: false,
@@ -184,6 +186,7 @@ export function hydrate(raw) {
     customCategories: Array.isArray(raw.customCategories) ? raw.customCategories.map(normalizeCustomCategory) : [],
     receivables: Array.isArray(raw.receivables) ? raw.receivables.map(normalizeReceivable) : [],
     events: Array.isArray(raw.events) ? raw.events.map(normalizeEvent) : [],
+    keyChanges: Array.isArray(raw.keyChanges) ? raw.keyChanges.filter((item) => item && item.id && item.personId).slice(0, 50) : [],
     settings: {
       ...base.settings,
       ...(raw.settings ?? {}),
