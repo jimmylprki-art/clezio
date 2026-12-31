@@ -76,16 +76,27 @@ export function Hero({ eyebrow, value, caption, action, stats, children }) {
 }
 
 /** Abas de filtro numa linha só: iguais no celular, rolam se não couberem. */
-export function Segmented({ options, value, onChange }) {
+/** Largura em sextos: até 3 numa linha; 4 = 2+2, 5 = 3+2, 6 = 3+3. */
+const wrapSpan = (count, index) =>
+  count === 2 || count === 4 || (count === 5 && index > 2) ? "col-span-3" : "col-span-2";
+
+/** `wrap`: distribui em até duas linhas (tudo à vista) em vez de rolar para o lado. */
+export function Segmented({ options, value, onChange, wrap = false }) {
   return (
-    <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-2xl bg-white p-1 ring-1 ring-primary/5">
-      {options.map((option) => (
+    <div
+      className={cx(
+        "gap-1 rounded-2xl bg-white p-1 ring-1 ring-primary/5",
+        wrap ? "grid grid-cols-6" : "no-scrollbar flex overflow-x-auto",
+      )}
+    >
+      {options.map((option, index) => (
         <button
           key={option.id}
           type="button"
           onClick={() => onChange(option.id)}
           className={cx(
-            "flex min-w-fit flex-1 items-center justify-center gap-1 rounded-xl px-2.5 py-2 text-xs sm:px-3 font-semibold whitespace-nowrap transition",
+            "flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold whitespace-nowrap transition",
+            wrap ? cx("min-w-0 px-0.5 tracking-tight", wrapSpan(options.length, index)) : "min-w-fit flex-1 px-2.5 sm:px-3",
             value === option.id ? "bg-primary text-white" : "text-slate-500 hover:text-primary",
           )}
         >

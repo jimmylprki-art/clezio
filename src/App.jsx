@@ -74,7 +74,7 @@ export default function App() {
       ) : null}
       {tab === "accounts" ? (
         <div className="space-y-4">
-          {sections.length > 1 ? <Segmented options={sections} value={shownSection} onChange={setSection} /> : null}
+          {sections.length > 1 ? <Segmented wrap options={sections} value={shownSection} onChange={setSection} /> : null}
           {shownSection === "bills" ? <Bills key={visit} openNew={Boolean(options.openNew)} focusSearch={Boolean(options.focusSearch)} /> : null}
           {shownSection === "cards" ? <Cards /> : null}
           {shownSection === "categories" ? <Categories onOpenSection={setSection} /> : null}
