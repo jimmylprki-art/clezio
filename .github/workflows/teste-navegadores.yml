@@ -1,0 +1,29 @@
+name: Teste de tela (Chrome, Firefox, Safari)
+on:
+  push:
+    branches: [teste/navegadores]
+permissions:
+  contents: read
+jobs:
+  tela:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+        size: ["320x568,360x740", "390x844,412x892", "844x390,768x1024,1366x768"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: pip install playwright && python3 -m playwright install --with-deps ${{ matrix.engine }}
+      - run: python3 .ui-audit/audit.py ${{ matrix.engine }} "${{ matrix.size }}" out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: telas-${{ matrix.engine }}-${{ strategy.job-index }}
+          path: out
+          retention-days: 3
