@@ -1,11 +1,10 @@
 import { useState } from "react";
-import { ChevronDown, ChevronUp, PiggyBank, Tags, Target, Wallet } from "lucide-react";
-import { colorForCategory } from "../lib/finance.js";
+import { ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronUp, PiggyBank, Tags, Target, Wallet } from "lucide-react";
+import { billRemaining, colorForCategory, isBillSettled } from "../lib/finance.js";
 import { subscriptionExpenses } from "../lib/localAdvisor.js";
 import { brl, monthLabel, parseMoney, pct } from "../lib/format.js";
 import { moneyText } from "../lib/moneyMask.js";
 import { useFinance } from "../state/financeContext.js";
-import CustomCategories from "./CustomCategories.jsx";
 import {
   Button,
   Card,
@@ -18,7 +17,7 @@ import {
   SectionHeading,
 } from "./ui/primitives.jsx";
 
-export default function Categories() {
+export default function Categories({ onOpenSection }) {
   const { categories, snapshot, buckets, settings, activeMonth, actions } = useFinance();
   const [expanded, setExpanded] = useState(null);
   const [editing, setEditing] = useState(null);
@@ -37,7 +36,7 @@ export default function Categories() {
         stats={buckets.buckets.map((bucket) => ({ label: bucket.label, value: bucket.amount }))}
       />
 
-      <CustomCategories />
+      <CustomShortcuts onOpenSection={onOpenSection} />
 
       {subs.length > 0 ? (
         <Card className="bg-amber-50 ring-amber-200/60">
@@ -179,5 +178,44 @@ export default function Categories() {
         </div>
       </Card>
     </div>
+  );
+}
+
+/** Atalhos para as abas Eu pago e Me devem, com o total em aberto de cada uma. */
+function CustomShortcuts({ onOpenSection }) {
+  const { customCategories, bills, receivables } = useFinance();
+  const openOf = (items) => items.filter((item) => item.customCategoryId && !isBillSettled(item));
+  const sum = (items) => items.reduce((total, item) => total + billRemaining(item), 0);
+  const pay = openOf(bills);
+  const receive = openOf(receivables);
+  const count = (direction) => customCategories.filter((cat) => cat.direction === direction).length;
+  const tiles = [
+    { id: "pay", label: "Eu pago", icon: ArrowUpRight, tone: "text-primary", items: pay, word: "a pagar" },
+    { id: "receive", label: "Me devem", icon: ArrowDownLeft, tone: "text-emerald-600", items: receive, word: "a receber" },
+  ];
+  return (
+    <Card>
+      <h2 className="text-[15px] font-bold text-primary-dark">Suas categorias</h2>
+      <p className="mb-3 text-xs text-slate-500">Separadas pelo tipo. Toque para abrir.</p>
+      <div className="grid grid-cols-2 gap-2">
+        {tiles.map(({ id, label, icon: Icon, tone, items, word }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => onOpenSection?.(id)}
+            className="rounded-2xl bg-slate-50 p-3 text-left ring-1 ring-primary/5 transition hover:ring-primary/20"
+          >
+            <span className={`flex items-center gap-1.5 text-sm font-bold ${tone}`}>
+              <Icon className="size-4" /> {label}
+            </span>
+            <span className="mt-1 block text-xs text-slate-500">
+              {count(id)} categoria{count(id) === 1 ? "" : "s"} · {items.length} em aberto
+            </span>
+            <Money value={sum(items)} className="mt-0.5 block text-sm font-extrabold text-primary-dark" />
+            <span className="text-xs text-slate-500">{word}</span>
+          </button>
+        ))}
+      </div>
+    </Card>
   );
 }

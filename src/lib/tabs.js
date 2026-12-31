@@ -13,8 +13,14 @@ export const ACCOUNT_SECTIONS = [
   { id: "bills", label: "Boletos" },
   { id: "cards", label: "Cartões" },
   { id: "categories", label: "Contas" },
+  // Categorias criadas pela pessoa, separadas pelo tipo (antes ficavam todas dentro de Contas).
+  { id: "pay", label: "Eu pago" },
+  { id: "receive", label: "Me devem" },
   { id: "receipts", label: "Comprovantes" },
 ];
+
+/** Abas que somem junto quando a pessoa esconde "Contas (categorias)". */
+export const PART_OF = { pay: "categories", receive: "categories" };
 
 export const isAccountSection = (id) => ACCOUNT_SECTIONS.some((section) => section.id === id);
 

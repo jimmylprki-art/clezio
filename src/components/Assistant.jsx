@@ -19,12 +19,15 @@ import { useSpeech } from "../hooks/useSpeech.js";
 import { customCategoryIdFor } from "../lib/customCategories.js";
 import { barcodeIsValid } from "../lib/barcodeCheck.js";
 import { manifesto } from "../lib/finance.js";
-import { brl, parseMoney, todayISO, uid } from "../lib/format.js";
+import { brl, parseMoney, toISODay, todayISO, uid } from "../lib/format.js";
 import { extractFromImage, isAiEnabled, askSecretary, providerLabel } from "../lib/ai.js";
 import { contextAsText } from "../lib/context.js";
 import { parseMarkdown } from "../lib/miniMarkdown.js";
 import { localAnswer } from "../lib/localAdvisor.js";
-import { entryFromText, isEntryText } from "../lib/voiceEntry.js";
+import { entryFromText, isEntryText, isEntryWithoutAmount, isSpendingText } from "../lib/voiceEntry.js";
+import { parseDebt } from "../lib/freeEntry.js";
+import { DIRECTIONS, debtCategoryFor } from "../lib/customCategories.js";
+import { parseAmount } from "../lib/localAdvisor.js";
 import { parseEvent } from "../lib/events.js";
 import { ONE_INSTALLMENT, installmentBills, resolveDates } from "../lib/installments.js";
 import { IMAGE_OR_PDF, isPdf, readPdf } from "../lib/pdf.js";
@@ -60,7 +63,10 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
   const [waiting, setWaiting] = useState(0);
   const [eventDraft, setEventDraft] = useState(null);
   const [draft, setDraft] = useState(null);
+  const [debtDraft, setDebtDraft] = useState(null);
   const [imageName, setImageName] = useState(null);
+  // Frase de gasto/dívida que veio sem valor: a próxima mensagem com número completa.
+  const missingAmountRef = useRef(null);
 
   const fileRef = useRef(null);
   const galleryRef = useRef(null);
@@ -80,23 +86,67 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
 
     push({ role: "user", text });
     setInput("");
+    // Faltava só o valor da frase anterior: "gastei no mercado" → "150".
+    let said = text;
+    const waitingAmount = missingAmountRef.current;
+    missingAmountRef.current = null;
+    if (!promptId && waitingAmount && parseAmount(text) > 0 && !parseDebt(text) && !isSpendingText(text)) {
+      said = `${waitingAmount} ${text}`;
+    }
+
+    // Dívida com pessoa ("o James me deve 50", "devo 200 pro James"): ficha de Me devem / Eu pago.
+    const debt = promptId ? null : parseDebt(said);
+    if (debt) {
+      if (!(debt.amount > 0)) {
+        missingAmountRef.current = said;
+        push({
+          role: "assistant",
+          text: debt.direction === "receive" ? `Quanto ${debt.person} te deve?` : `Quanto você deve para ${debt.person}?`,
+        });
+        return;
+      }
+      const category = debtCategoryFor(customCategories, debt.direction, debt.person);
+      setDraft(null);
+      setDebtDraft({
+        direction: debt.direction,
+        creditor: debt.person,
+        amount: debt.amount,
+        dueDate: debt.date ?? toISODay(),
+        notes: debt.description,
+        categoryId: category?.id ?? "",
+      });
+      push({
+        role: "assistant",
+        text: `Entendi: ${debt.direction === "receive" ? `${debt.person} te deve` : `você deve para ${debt.person}`} ${brl(debt.amount)}${debt.description ? ` (${debt.description.toLowerCase()})` : ""}. Confira a ficha abaixo e toque em Salvar.`,
+      });
+      return;
+    }
+
     // Compromisso e lançamento viram ficha para conferir, com ou sem IA: a IA só conversa, não salva.
-    const event = promptId ? null : parseEvent(text);
+    const event = promptId || isSpendingText(said) ? null : parseEvent(said);
     if (event) {
       setEventDraft(event);
       return;
     }
-    if (!promptId && isEntryText(text)) {
-      const parsed = entryFromText(text, { cards, customCategories, categoryTree });
+    if (!promptId && isEntryWithoutAmount(said)) {
+      missingAmountRef.current = said;
+      push({ role: "assistant", text: "Quanto foi?" });
+      return;
+    }
+    if (!promptId && isEntryText(said)) {
+      const parsed = entryFromText(said, { cards, customCategories, categoryTree });
       const spoken = customCategories.some((cat) => cat.name === parsed.category);
       const known = parsed.kind === "bill" && !spoken ? lastCategoryFor(state.bills, parsed.creditor ?? parsed.description, categoryTree) : null;
       setImageName(null);
+      setDebtDraft(null);
       setDraft({
         ...parsed,
         ...(known ?? {}),
         description: parsed.description || "Novo lançamento",
         creditor: parsed.creditor ?? parsed.description,
         dueDate: parsed.dueDate ?? todayISO(),
+        // Sem data na frase, o gasto é de hoje.
+        day: String(parsed.date ?? toISODay()).slice(0, 10),
         cardId: cards.find((card) => card.name === parsed.cardName)?.id ?? "",
       });
       push({ role: "assistant", text: "Entendi como lançamento. Confira a ficha abaixo e toque em Salvar: antes disso nada é lançado." });
@@ -273,7 +323,8 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         subcategory: draft.subcategory,
         cardId: draft.cardId || null,
         cardName: cards.find((card) => card.id === draft.cardId)?.name ?? null,
-        date: draft.date,
+        // Data trocada na ficha (ou dita na frase) vale; hoje fica com a hora de agora.
+        date: draft.day && draft.day !== toISODay() ? `${draft.day}T12:00:00` : draft.date,
       };
       // Foto lida duas vezes (mesmo comprovante/nota): não lança o gasto de novo.
       const repeated = imageName && draft.date ? findDuplicateExpense(state.expenses, expense) : null;
@@ -292,6 +343,31 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
     }
     setDraft(null);
     setImageName(null);
+  };
+
+  /** Salva a dívida em Me devem / Eu pago (cria a categoria padrão se faltar). */
+  const confirmDebt = () => {
+    if (!debtDraft || !(debtDraft.amount > 0) || !debtDraft.creditor.trim()) return;
+    const receiving = debtDraft.direction === "receive";
+    const input = {
+      creditor: debtDraft.creditor.trim(),
+      totalAmount: debtDraft.amount,
+      dueDate: debtDraft.dueDate || toISODay(),
+      notes: debtDraft.notes ? `${debtDraft.notes} · lançado pelo Secretário` : "Lançado pelo Secretário",
+    };
+    const dup = findDuplicateBill(receiving ? state.receivables : state.bills, input);
+    if (dup) {
+      push({ role: "assistant", text: `${duplicateMessage(dup).replace("Já existe um boleto igual", "Já existe um lançamento igual")} Não lancei de novo.`, isError: true });
+      setDebtDraft(null);
+      return;
+    }
+    actions.addDebt(debtDraft.direction, input, debtDraft.categoryId || null);
+    const where = customCategories.find((cat) => cat.id === debtDraft.categoryId)?.name ?? debtCategoryFor(customCategories, debtDraft.direction, input.creditor)?.name ?? (receiving ? "Me devem" : "Eu devo");
+    push({
+      role: "assistant",
+      text: `Salvo em ${where}: ${input.creditor}, ${brl(input.totalAmount)}${receiving ? " para receber" : " para pagar"}. Fica em Financeiro › ${receiving ? "Me devem" : "Eu pago"}.`,
+    });
+    setDebtDraft(null);
   };
 
   return (
@@ -363,6 +439,16 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
         />
       ) : null}
 
+      {debtDraft ? (
+        <DebtCard
+          draft={debtDraft}
+          customCategories={customCategories}
+          onChange={setDebtDraft}
+          onConfirm={confirmDebt}
+          onDiscard={() => setDebtDraft(null)}
+        />
+      ) : null}
+
       {eventDraft ? (
         <EventModal
           initial={eventDraft}
@@ -374,7 +460,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
       ) : null}
 
       {/* Com a ficha aberta o campo de texto sai do caminho. */}
-      <div className={draft ? "hidden" : "sticky bottom-28 z-10 rounded-[1.75rem] bg-white p-1.5 shadow-[0_10px_40px_-24px_rgba(15,23,42,0.6)] ring-1 ring-primary/10"}>
+      <div className={draft || debtDraft ? "hidden" : "sticky bottom-28 z-10 rounded-[1.75rem] bg-white p-1.5 shadow-[0_10px_40px_-24px_rgba(15,23,42,0.6)] ring-1 ring-primary/10"}>
         {speech.error ? <p className="px-2 pb-1 text-xs text-red-600">{speech.error}</p> : null}
         <div className="flex items-end gap-1">
           <IconButton
@@ -682,16 +768,21 @@ function DraftCard({ draft, cards, categoryTree, imageName, onChange, onConfirm,
             <Input type="date" value={draft.dueDate} onChange={(event) => update({ dueDate: event.target.value })} />
           </Field>
         ) : (
-          <Field label="Cartão">
-            <Select value={draft.cardId ?? ""} onChange={(event) => update({ cardId: event.target.value })}>
-              <option value="">Sem cartão (dinheiro/pix)</option>
-              {cards.map((card) => (
-                <option key={card.id} value={card.id}>
-                  {card.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <>
+            <Field label="Cartão">
+              <Select value={draft.cardId ?? ""} onChange={(event) => update({ cardId: event.target.value })}>
+                <option value="">Sem cartão (dinheiro/pix)</option>
+                {cards.map((card) => (
+                  <option key={card.id} value={card.id}>
+                    {card.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Data do gasto" hint="Sem data na frase, fica hoje.">
+              <Input type="date" value={draft.day ?? toISODay()} max={toISODay()} onChange={(event) => update({ day: event.target.value })} />
+            </Field>
+          </>
         )}
       </div>
 
@@ -716,6 +807,69 @@ function DraftCard({ draft, cards, categoryTree, imageName, onChange, onConfirm,
           <Trash2 className="size-4" /> Descartar
         </Button>
         <Button size="sm" onClick={onConfirm} disabled={!draft.amount}>
+          <Check className="size-4" /> Salvar <Money value={draft.amount} className="font-bold" />
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+/** Ficha da dívida dita ao Secretário: Me devem ou Eu pago, pessoa, valor e data. */
+function DebtCard({ draft, customCategories, onChange, onConfirm, onDiscard }) {
+  const update = (patch) => onChange({ ...draft, ...patch });
+  const options = customCategories.filter((cat) => cat.direction === draft.direction);
+  const receiving = draft.direction === "receive";
+  return (
+    <Card className="border-2 border-dashed border-primary/20 bg-white">
+      <p className="mb-3 text-sm font-bold text-primary-dark">Confirmar {receiving ? "valor a receber" : "conta a pagar"}</p>
+      <div className="mb-3 grid grid-cols-2 gap-2 rounded-2xl bg-slate-50 p-1">
+        {Object.entries(DIRECTIONS).map(([id, info]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => {
+              const next = customCategories.find((cat) => cat.direction === id && cat.id === draft.categoryId);
+              update({ direction: id, categoryId: next ? next.id : debtCategoryFor(customCategories, id, draft.creditor)?.id ?? "" });
+            }}
+            className={`rounded-xl px-2 py-1.5 text-xs font-semibold transition ${draft.direction === id ? "bg-white text-primary shadow-sm" : "text-slate-500"}`}
+          >
+            {info.label}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Field label={receiving ? "Quem me deve" : "Para quem eu devo"}>
+          <Input value={draft.creditor} onChange={(event) => update({ creditor: event.target.value })} />
+        </Field>
+        <Field label="Valor (R$)">
+          <MoneyInput
+            value={draft.amountText ?? moneyText(draft.amount)}
+            onChange={(amountText) => update({ amountText, amount: parseMoney(amountText) ?? 0 })}
+          />
+        </Field>
+        <Field label={receiving ? "Receber até" : "Pagar até"} hint="Sem data na frase, fica hoje.">
+          <Input type="date" value={draft.dueDate} onChange={(event) => update({ dueDate: event.target.value })} />
+        </Field>
+        <Field label="Categoria">
+          <Select value={draft.categoryId} onChange={(event) => update({ categoryId: event.target.value })}>
+            {options.length ? null : <option value="">{receiving ? "Me devem (nova)" : "Eu devo (nova)"}</option>}
+            {options.map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {cat.name}
+              </option>
+            ))}
+            {options.length ? <option value="">{receiving ? "Me devem (padrão)" : "Eu devo (padrão)"}</option> : null}
+          </Select>
+        </Field>
+        <Field label="Do que é" className="sm:col-span-2">
+          <Input value={draft.notes} placeholder="Opcional" onChange={(event) => update({ notes: event.target.value })} />
+        </Field>
+      </div>
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <Button variant="ghost" size="sm" onClick={onDiscard}>
+          <Trash2 className="size-4" /> Descartar
+        </Button>
+        <Button size="sm" onClick={onConfirm} disabled={!(draft.amount > 0) || !draft.creditor.trim()}>
           <Check className="size-4" /> Salvar <Money value={draft.amount} className="font-bold" />
         </Button>
       </div>

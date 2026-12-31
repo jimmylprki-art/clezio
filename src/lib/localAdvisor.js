@@ -13,6 +13,7 @@
 import { CATEGORY_TREE, billRemaining, canIBuy, cardAvailable } from "./finance.js";
 import { brl, daysUntil, dueLabel, monthLabel, parseDay, parseMoney, round2, toNumber } from "./format.js";
 import { isTeamBill, teamTotals } from "./team.js";
+import { parseSpokenDate, stripDates } from "./freeEntry.js";
 
 const KEYWORDS = {
   Moradia: {
@@ -91,7 +92,8 @@ const DAY_PATTERN = /\bdia\s+\d{1,2}\b/gi;
  * valor 230,00" o valor é 230,00. Datas ("10/12") e "dia 15" nunca são valor.
  */
 export function parseAmount(text) {
-  const raw = String(text ?? "").replace(DATE_PATTERN, " ").replace(DAY_PATTERN, " ");
+  // "31 de dezembro", "dia 15", "10/12" e "ontem" são data, nunca valor.
+  const raw = stripDates(String(text ?? "")).replace(DATE_PATTERN, " ").replace(DAY_PATTERN, " ");
   const patterns = [
     /r\$\s*(\d[\d.,]*)/i,
     /(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?)/,
@@ -177,9 +179,11 @@ export function parseEntry(text, { cards = [], today = new Date() } = {}) {
   const { category, subcategory } = classify(raw);
   const card = matchCard(raw, cards);
   const wantsBill = BILL_HINTS.some((hint) => normalize(raw).includes(normalize(hint).trim()));
-  const dueDate = parseDueDate(raw, today);
+  // "gastei", "paguei", "comprei": a data dita é a do gasto (passado), nunca um vencimento.
+  const spent = /\b(gastei|paguei|comprei|custou|gasto|compra|abasteci)\b/i.test(raw) && !wantsBill;
+  const dueDate = spent ? null : parseDueDate(raw, today);
 
-  let cleaned = raw
+  let cleaned = stripDates(raw)
     .replace(/r\$\s*[\d.,]+/gi, " ")
     .replace(/\b\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?\b/g, " ")
     .replace(/\b\d+[.,]\d{1,2}\b/g, " ")
@@ -198,6 +202,11 @@ export function parseEntry(text, { cards = [], today = new Date() } = {}) {
   let date;
   if (/\banteontem\b/i.test(raw)) date = shiftDay(today, -2);
   else if (/\bontem\b/i.test(raw)) date = shiftDay(today, -1);
+  else if (spent || !dueDate) {
+    // Sem data na frase = hoje. Com data ("dia 28", "28/12", "28 de dezembro"), vale a dita.
+    const said = parseSpokenDate(raw, today, { past: true });
+    if (said && said !== isoOf(today)) date = `${said}T12:00:00`;
+  }
 
   return {
     kind: wantsBill || (dueDate && !card) ? "bill" : "expense",

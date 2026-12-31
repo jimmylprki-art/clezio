@@ -5,6 +5,7 @@ import Bills from "./components/Bills.jsx";
 import Cards from "./components/Cards.jsx";
 import ReceiptsArchive from "./components/ReceiptsArchive.jsx";
 import Categories from "./components/Categories.jsx";
+import CustomCategories from "./components/CustomCategories.jsx";
 import EventModal from "./components/EventModal.jsx";
 import Help from "./components/Help.jsx";
 import LockGate from "./components/LockGate.jsx";
@@ -15,7 +16,7 @@ import Dashboard from "./components/Dashboard.jsx";
 import Team from "./components/Team.jsx";
 import { Segmented } from "./components/ui/primitives.jsx";
 import { uid } from "./lib/format.js";
-import { ACCOUNT_SECTIONS, isAccountSection } from "./lib/tabs.js";
+import { ACCOUNT_SECTIONS, PART_OF, isAccountSection } from "./lib/tabs.js";
 
 export default function App() {
   const [tab, setTab] = useState("dashboard");
@@ -27,7 +28,7 @@ export default function App() {
   const [visit, setVisit] = useState(0);
   const { settings } = useFinance();
   const hiddenParts = settings.hiddenParts ?? [];
-  const sections = ACCOUNT_SECTIONS.filter((item) => !hiddenParts.includes(item.id));
+  const sections = ACCOUNT_SECTIONS.filter((item) => !hiddenParts.includes(item.id) && !hiddenParts.includes(PART_OF[item.id]));
   const shownSection = sections.some((item) => item.id === section) ? section : "bills";
   const close = useCallback(() => setDialog(null), []);
 
@@ -76,7 +77,8 @@ export default function App() {
           {sections.length > 1 ? <Segmented options={sections} value={shownSection} onChange={setSection} /> : null}
           {shownSection === "bills" ? <Bills key={visit} openNew={Boolean(options.openNew)} focusSearch={Boolean(options.focusSearch)} /> : null}
           {shownSection === "cards" ? <Cards /> : null}
-          {shownSection === "categories" ? <Categories /> : null}
+          {shownSection === "categories" ? <Categories onOpenSection={setSection} /> : null}
+          {shownSection === "pay" || shownSection === "receive" ? <CustomCategories key={shownSection} direction={shownSection} /> : null}
           {shownSection === "receipts" ? <ReceiptsArchive /> : null}
         </div>
       ) : null}

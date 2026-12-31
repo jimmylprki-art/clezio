@@ -7,7 +7,7 @@
  * tenham um só ponto de entrada.
  */
 import { findDuplicateBill } from "../lib/duplicates.js";
-import { cleanExtra, normalizeCustomCategory, normalizeReceivable } from "../lib/customCategories.js";
+import { DEFAULT_DEBT_CATEGORY, cleanExtra, debtCategoryFor, normalizeCustomCategory, normalizeReceivable } from "../lib/customCategories.js";
 import { dueEventSteps, eventAlarms, eventWhen, normalizeEvent } from "../lib/events.js";
 import { setUnlocked } from "../lib/lockSession.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -52,6 +52,33 @@ import {
   normalizeCard,
   normalizeExpense,
 } from "./initialState.js";
+
+
+/**
+ * Lança um item na categoria: "Eu pago" vira boleto; "Me devem" vira valor a receber.
+ * Item repetido (mesma pessoa + valor + vencimento) não entra.
+ */
+function withCustomItem(prev, category, input) {
+  const base = {
+    creditor: input.creditor,
+    totalAmount: input.totalAmount,
+    dueDate: input.dueDate,
+    notes: input.notes ?? "",
+    category: category.name,
+    customCategoryId: category.id,
+    extra: cleanExtra(category.fields, input.extra),
+    photoId: input.photoId ?? null,
+  };
+  if (category.direction === "receive") {
+    if (findDuplicateBill(prev.receivables, base)) return prev;
+    return { ...prev, receivables: [normalizeReceivable({ ...base, id: uid("rec") }), ...prev.receivables] };
+  }
+  if (findDuplicateBill(prev.bills, base)) return prev;
+  return {
+    ...prev,
+    bills: [normalizeBill({ ...base, subcategory: "", id: uid("bill"), paidAmount: 0, alertsSent: {} }), ...prev.bills],
+  };
+}
 
 export function FinanceProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -470,29 +497,30 @@ export function FinanceProvider({ children }) {
   const addCustomItem = useCallback((categoryId, input) => {
     setState((prev) => {
       const category = prev.customCategories.find((cat) => cat.id === categoryId);
-      if (!category) return prev;
-      const base = {
-        creditor: input.creditor,
-        totalAmount: input.totalAmount,
-        dueDate: input.dueDate,
-        notes: input.notes ?? "",
-        category: category.name,
-        customCategoryId: category.id,
-        extra: cleanExtra(category.fields, input.extra),
-        photoId: input.photoId ?? null,
-      };
-      if (category.direction === "receive") {
-        if (findDuplicateBill(prev.receivables, base)) return prev;
-        return { ...prev, receivables: [normalizeReceivable({ ...base, id: uid("rec") }), ...prev.receivables] };
+      return category ? withCustomItem(prev, category, input) : prev;
+    });
+  }, []);
+
+  /**
+   * Dívida dita ao Secretário ("o James me deve 50"): lança na categoria
+   * escolhida ou na do tipo ("Me devem" / "Eu devo"), criando-a se faltar.
+   */
+  const addDebt = useCallback((direction, input, categoryId = null) => {
+    setState((prev) => {
+      let next = prev;
+      let category =
+        (categoryId && prev.customCategories.find((cat) => cat.id === categoryId && cat.direction === direction)) ||
+        debtCategoryFor(prev.customCategories, direction, input.creditor);
+      if (!category) {
+        category = normalizeCustomCategory({ name: DEFAULT_DEBT_CATEGORY[direction], direction });
+        next = {
+          ...prev,
+          customCategories: [...prev.customCategories, category],
+          categories:
+            direction === "pay" && !prev.categories[category.name] ? { ...prev.categories, [category.name]: [] } : prev.categories,
+        };
       }
-      if (findDuplicateBill(prev.bills, base)) return prev;
-      return {
-        ...prev,
-        bills: [
-          normalizeBill({ ...base, subcategory: "", id: uid("bill"), paidAmount: 0, alertsSent: {} }),
-          ...prev.bills,
-        ],
-      };
+      return withCustomItem(next, category, input);
     });
   }, []);
 
@@ -666,6 +694,7 @@ export function FinanceProvider({ children }) {
       updateCustomCategory,
       removeCustomCategory,
       addCustomItem,
+      addDebt,
       receivePayment,
       removeReceivable,
     }),
@@ -674,6 +703,7 @@ export function FinanceProvider({ children }) {
       updateCustomCategory,
       removeCustomCategory,
       addCustomItem,
+      addDebt,
       receivePayment,
       removeReceivable,
       addPerson,

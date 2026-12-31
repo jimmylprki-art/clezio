@@ -32,11 +32,21 @@ const dueLabel = (iso, now = new Date()) => {
   return `vence em ${days} dias`;
 };
 
-/** Seção "Suas categorias" no topo da aba Categorias. */
-export default function CustomCategories() {
-  const { customCategories, bills, receivables, categoryTree, actions } = useFinance();
+const HEADINGS = {
+  pay: { title: "Eu pago", hint: "Contas que você paga, separadas por categoria.", empty: 'Ex.: "Contas de casa" ou "Contas do comércio", cada uma com os campos que você precisar.' },
+  receive: { title: "Me devem", hint: "Dinheiro que te devem, separado por categoria.", empty: 'Ex.: "João me deve" ou "Clientes", cada uma com os campos que você precisar.' },
+};
+
+/**
+ * Categorias criadas pela pessoa. Com `direction` ("pay" | "receive") mostra só
+ * as daquele tipo — são as abas Eu pago e Me devem do Financeiro.
+ */
+export default function CustomCategories({ direction = null }) {
+  const { customCategories: allCategories, bills, receivables, categoryTree, actions } = useFinance();
   const [editing, setEditing] = useState(null); // null | "new" | categoria
   const [subs, setSubs] = useState(false);
+  const customCategories = direction ? allCategories.filter((cat) => cat.direction === direction) : allCategories;
+  const heading = HEADINGS[direction] ?? { title: "Suas categorias", hint: "Crie com o nome que quiser e monte os campos de cada uma.", empty: 'Ex.: "Contas de casa", "Contas do comércio" ou "João me deve", cada uma com os campos que você precisar.' };
 
   const itemsOf = (category) =>
     (category.direction === "receive" ? receivables : bills).filter((item) => item.customCategoryId === category.id);
@@ -45,23 +55,25 @@ export default function CustomCategories() {
     <Card>
       <div className="mb-3 flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-[15px] font-bold text-primary-dark">Suas categorias</h2>
-          <p className="text-xs text-slate-500">Crie com o nome que quiser e monte os campos de cada uma.</p>
+          <h2 className="text-[15px] font-bold text-primary-dark">{heading.title}</h2>
+          <p className="text-xs text-slate-500">{heading.hint}</p>
         </div>
         <Button size="sm" onClick={() => setEditing("new")}>
           <FolderPlus className="size-4" /> Nova categoria
         </Button>
       </div>
-      <Button size="sm" variant="ghost" className="mb-3" onClick={() => setSubs(true)}>
-        <Pencil className="size-3.5" /> Editar subcategorias
-      </Button>
+      {direction === "receive" ? null : (
+        <Button size="sm" variant="ghost" className="mb-3" onClick={() => setSubs(true)}>
+          <Pencil className="size-3.5" /> Editar subcategorias
+        </Button>
+      )}
       {subs ? <SubcategoryManager onClose={() => setSubs(false)} /> : null}
 
       {customCategories.length === 0 ? (
         <EmptyState
           icon={FolderPlus}
           title="Nenhuma categoria criada"
-          description='Ex.: "Contas de casa", "Contas do comércio" ou "João me deve", cada uma com os campos que você precisar.'
+          description={heading.empty}
         />
       ) : (
         <ul className="space-y-3">
@@ -79,7 +91,8 @@ export default function CustomCategories() {
       {editing ? (
         <CategoryModal
           category={editing === "new" ? null : editing}
-          taken={[...Object.keys(categoryTree), ...customCategories.map((cat) => cat.name)]}
+          initialDirection={direction ?? "pay"}
+          taken={[...Object.keys(categoryTree), ...allCategories.map((cat) => cat.name)]}
           onClose={() => setEditing(null)}
           onSave={(input) => {
             if (editing === "new") actions.addCustomCategory(input);
@@ -394,9 +407,9 @@ function CustomFieldInput({ field, value, onChange }) {
 }
 
 /** Criar/editar categoria: nome, tipo e os campos. */
-function CategoryModal({ category, taken, onClose, onSave, onRemove, itemCount }) {
+function CategoryModal({ category, initialDirection = "pay", taken, onClose, onSave, onRemove, itemCount }) {
   const [name, setName] = useState(category?.name ?? "");
-  const [direction, setDirection] = useState(category?.direction ?? "pay");
+  const [direction, setDirection] = useState(category?.direction ?? initialDirection);
   const [fields, setFields] = useState(() => category?.fields ?? []);
   const [error, setError] = useState("");
   const [confirmRemove, setConfirmRemove] = useState(false);
