@@ -75,6 +75,13 @@ export function normalizeBill(bill) {
     photoId: bill.photoId ? String(bill.photoId) : null,
     installment: normalizeInstallment(bill.installment),
     extra: bill.extra && typeof bill.extra === "object" ? bill.extra : {},
+    // Nota fiscal (pessoa MEI): id da foto da NF, ou desde quando está pendente.
+    invoiceRequired: Boolean(bill.invoiceRequired),
+    invoiceId: bill.invoiceId ? String(bill.invoiceId) : null,
+    invoicePendingSince: bill.invoiceId ? null : bill.invoicePendingSince ? String(bill.invoicePendingSince).slice(0, 10) : null,
+    invoiceSkipReason: bill.invoiceSkipReason ? String(bill.invoiceSkipReason).slice(0, 200) : "",
+    invoiceAttachedAt: bill.invoiceAttachedAt ?? null,
+    invoiceFrom: bill.invoiceFrom ?? null,
   };
 }
 
@@ -137,6 +144,8 @@ export function createInitialState({ seeded = true } = {}) {
     customCategories: [],
     receivables: [],
     events: [],
+    // Chave Pix nova enviada pelo link para alguém já cadastrado: só vale depois que o dono aceita.
+    keyChanges: [],
     settings: {
       income: 0,
       privacyMode: false,
@@ -177,6 +186,7 @@ export function hydrate(raw) {
     customCategories: Array.isArray(raw.customCategories) ? raw.customCategories.map(normalizeCustomCategory) : [],
     receivables: Array.isArray(raw.receivables) ? raw.receivables.map(normalizeReceivable) : [],
     events: Array.isArray(raw.events) ? raw.events.map(normalizeEvent) : [],
+    keyChanges: Array.isArray(raw.keyChanges) ? raw.keyChanges.filter((item) => item && item.id && item.personId).slice(0, 50) : [],
     settings: {
       ...base.settings,
       ...(raw.settings ?? {}),

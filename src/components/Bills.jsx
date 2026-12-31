@@ -36,6 +36,8 @@ import { ONE_INSTALLMENT, installmentBills, resolveDates } from "../lib/installm
 import { billInterest, interestSummary } from "../lib/interest.js";
 import { IMAGE_OR_PDF, isPdf, readPdf } from "../lib/pdf.js";
 import { checkPin } from "../lib/pin.js";
+import { INVOICE_GRACE_DAYS, invoiceAttached, invoiceRequiredFor, invoiceSkipped } from "../lib/invoices.js";
+import { InvoiceStatus } from "./Invoices.jsx";
 import InstallmentsField from "./InstallmentsField.jsx";
 import { knownBanks, lastCategoryFor, searchBills } from "../lib/supplierMemory.js";
 import { moneyText } from "../lib/moneyMask.js";
@@ -482,6 +484,7 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
         </p>
       ) : null}
       <ReceiptChips bill={bill} />
+      <InvoiceStatus bill={bill} />
       {bill.photoId ? <PhotoButton photoId={bill.photoId} /> : null}
 
       {!isBillSettled(bill) || bill.barcode ? (
@@ -514,8 +517,13 @@ function BillRow({ bill, onPay, onReopen, onDelete }) {
 export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
   const receiving = mode === "receive";
   const isCard = mode === "card";
-  const { actions, bills, receivables, cards, settings } = useFinance();
+  const { actions, bills, receivables, cards, settings, people } = useFinance();
   const [noReceipt, setNoReceipt] = useState(false);
+  // Nota fiscal (pessoa MEI): foto da NF, ou pagar sem ela com a senha.
+  const [invoicePhoto, setInvoicePhoto] = useState(null);
+  const [noInvoice, setNoInvoice] = useState(false);
+  const [invoiceReason, setInvoiceReason] = useState("");
+  const invoiceRef = useRef(null);
   const [reason, setReason] = useState("");
   const [pin, setPin] = useState("");
   const [value, setValue] = useState(() => (bill ? moneyText(billRemaining(bill)) : ""));
@@ -552,9 +560,24 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
       : null;
   const valueOk =
     verdict && !usedBy && (verdict.status === "match" || verdict.status === "interest" || (NEEDS_CONFIRM.has(verdict.status) && manualOk));
-  const ready = noReceipt
-    ? parsed > 0 && reason.trim().length >= 3 && pin.length >= 4 && Boolean(settings.pin) && !busy
-    : parsed > 0 && Boolean(photo) && Boolean(valueOk) && !busy;
+  const needsInvoice = mode === "pay" && invoiceRequiredFor(bill, people) && !bill.invoiceId;
+  const receiptOk = noReceipt ? reason.trim().length >= 3 : Boolean(photo) && Boolean(valueOk);
+  const invoiceOk = !needsInvoice || Boolean(invoicePhoto) || (noInvoice && invoiceReason.trim().length >= 3);
+  const usesPin = noReceipt || (needsInvoice && noInvoice);
+  const pinOk = !usesPin || (pin.length >= 4 && Boolean(settings.pin));
+  const ready = parsed > 0 && receiptOk && invoiceOk && pinOk && !busy;
+
+  const pickInvoice = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setError("");
+    try {
+      setInvoicePhoto(await compressImage(isPdf(file) ? (await readPdf(file, 1600)).file : file));
+    } catch (err) {
+      setError(err?.message || "Não consegui abrir a nota fiscal.");
+    }
+  };
 
   const pick = async (event) => {
     const file = event.target.files?.[0];
@@ -588,43 +611,58 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
     event?.preventDefault?.();
     if (parsed <= 0) return;
     const pay = isCard ? actions.payCard : receiving ? actions.receivePayment : actions.payBill;
-    if (noReceipt) {
-      if (!ready) return;
-      setBusy(true);
-      setError("");
-      try {
-        if (!(await checkPin(pin, settings.pin))) throw new Error("Senha errada.");
-        pay(bill.id, parsed, { noReceipt: reason.trim(), paidWith: paidWith.trim() });
-        onClose();
-      } catch (err) {
-        setPin("");
-        setError(err.message);
-        setBusy(false);
-      }
-      return;
-    }
-    if (!photo) {
+    if (!noReceipt && !photo) {
       setError("Anexe o comprovante de pagamento para dar baixa.");
       return;
     }
-    if (!valueOk) {
+    if (!noReceipt && !valueOk) {
       setError("Confira o valor: a baixa precisa bater com o comprovante.");
       return;
     }
+    if (needsInvoice && !invoiceOk) {
+      setError("Anexe a nota fiscal ou escolha pagar sem ela.");
+      return;
+    }
+    if (!ready) return;
     setBusy(true);
     setError("");
     try {
-      const receiptId = await uploadReceipt(photo, {
-        kind: "payment",
-        direction: receiving ? "receive" : "pay",
-        creditor: bill.creditor,
-        category: bill.category,
-        amount: parsed,
-        date: todayISO(),
-        paidWith: paidWith.trim(),
-        billId: bill.id,
-      });
-      pay(bill.id, parsed, { receiptId, receiptKey: key, paidWith: paidWith.trim(), receiptAmount: verdict?.amount ?? null });
+      if (usesPin && !(await checkPin(pin, settings.pin))) {
+        setPin("");
+        throw new Error("Senha errada.");
+      }
+      let extra;
+      if (noReceipt) {
+        extra = { noReceipt: reason.trim(), paidWith: paidWith.trim() };
+      } else {
+        const receiptId = await uploadReceipt(photo, {
+          kind: "payment",
+          direction: receiving ? "receive" : "pay",
+          creditor: bill.creditor,
+          category: bill.category,
+          amount: parsed,
+          date: todayISO(),
+          paidWith: paidWith.trim(),
+          billId: bill.id,
+        });
+        extra = { receiptId, receiptKey: key, paidWith: paidWith.trim(), receiptAmount: verdict?.amount ?? null };
+      }
+      let invoicePatch = null;
+      if (needsInvoice && invoicePhoto) {
+        const invoiceId = await uploadReceipt(invoicePhoto, {
+          kind: "invoice",
+          creditor: bill.creditor,
+          category: bill.category,
+          amount: parsed,
+          date: todayISO(),
+          billId: bill.id,
+        });
+        invoicePatch = { invoiceRequired: true, ...invoiceAttached(invoiceId) };
+      } else if (needsInvoice) {
+        invoicePatch = invoiceSkipped(invoiceReason);
+      }
+      pay(bill.id, parsed, extra);
+      if (invoicePatch) actions.updateBill(bill.id, invoicePatch);
       onClose();
     } catch (err) {
       setError(err?.message || "Não consegui enviar o comprovante.");
@@ -750,6 +788,58 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
           )}
         </div>
         )}
+        {needsInvoice ? (
+          noInvoice ? (
+            <div className="space-y-3 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-200">
+              <p className="text-xs font-semibold text-amber-900">Pagar sem a nota fiscal</p>
+              {settings.pin ? (
+                <>
+                  <Field label="Motivo (fica registrado no pagamento)">
+                    <Input value={invoiceReason} maxLength={200} placeholder="Ex.: ele manda a nota amanhã" onChange={(event) => setInvoiceReason(event.target.value)} />
+                  </Field>
+                  {noReceipt ? null : (
+                    <Field label="Senha do app">
+                      <Input type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))} />
+                    </Field>
+                  )}
+                  <p className="text-xs text-amber-800">
+                    A nota fica pendente: daqui a {INVOICE_GRACE_DAYS} dias o Clézio começa a cobrar todo dia, e ela aparece no link do funcionário em Notas fiscais pendentes.
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs text-amber-800">Crie antes a senha do app: menu, Nome, senha, letras e alarmes.</p>
+              )}
+              <Button size="sm" variant="ghost" onClick={() => setNoInvoice(false)}>
+                Tenho a nota fiscal
+              </Button>
+            </div>
+          ) : (
+            <div className={`rounded-2xl p-3 ${invoicePhoto ? "bg-emerald-50 ring-1 ring-emerald-200" : "bg-amber-50 ring-1 ring-amber-200"}`}>
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
+                <FileImage className="size-3.5" /> Nota fiscal <span className="text-red-600">*</span>
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500">{bill.creditor} é MEI: o pagamento pede a nota fiscal (foto, print ou PDF).</p>
+              <input ref={invoiceRef} type="file" accept={IMAGE_OR_PDF} className="hidden" onChange={pickInvoice} />
+              {invoicePhoto ? (
+                <div className="mt-2 flex items-center gap-3">
+                  <img src={invoicePhoto} alt="Nota fiscal" className="size-16 rounded-xl object-cover ring-1 ring-emerald-200" />
+                  <Button size="sm" variant="ghost" onClick={() => invoiceRef.current?.click()}>
+                    Trocar
+                  </Button>
+                </div>
+              ) : (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => invoiceRef.current?.click()}>
+                    <FileImage className="size-4" /> Anexar nota fiscal
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => { setError(""); setNoInvoice(true); }}>
+                    Pagar sem a nota
+                  </Button>
+                </div>
+              )}
+            </div>
+          )
+        ) : null}
         {photo && !noReceipt ? (
           <ReceiptVerdict
             receipt={receipt}

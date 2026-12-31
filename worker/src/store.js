@@ -30,6 +30,19 @@ const ownerView = (entry) => {
   return rest;
 };
 
+/** O que o link vê de um pedido de nota fiscal (sem a foto). */
+const invoiceFormView = (i) => ({
+  id: i.id,
+  payeeName: i.payeeName,
+  amount: i.amount,
+  paidAt: i.paidAt,
+  description: i.description ?? "",
+  status: i.status,
+  sentAt: i.sentAt ?? null,
+  sentBy: i.sentBy ?? "",
+});
+const invoiceOwnerView = (i) => ({ id: i.id, payeeName: i.payeeName, amount: i.amount, sentAt: i.sentAt, sentBy: i.sentBy ?? "" });
+
 const cutoffISO = (now) => new Date(now.getTime() - FORM_WINDOW_DAYS * 86_400_000).toISOString();
 const byDue = (a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : a.createdAt < b.createdAt ? -1 : 1);
 
@@ -43,6 +56,8 @@ export function createMemoryStore() {
   const payees = new Map();
   const links = new Map(); // code → { uid, revoked }
   const flags = new Map();
+  const registrations = new Map();
+  const invoices = new Map(); // "owner|id" → pedido de nota fiscal
   const mine = (owner) => (e) => (e.ownerUid ?? "") === owner;
   return {
     async insertEntry(owner, entry) {
@@ -119,6 +134,65 @@ export function createMemoryStore() {
     async setFlag(key, value) {
       flags.set(key, value);
     },
+
+    /* cadastros enviados pelo link */
+    async insertRegistration(owner, registration) {
+      registrations.set(registration.id, { ...registration, ownerUid: owner, importedAt: null });
+    },
+    async listRegistrations(owner) {
+      return [...registrations.values()]
+        .filter(mine(owner))
+        .filter((r) => !r.importedAt)
+        .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
+        .map(({ ownerUid: _owner, importedAt: _imported, ...rest }) => rest);
+    },
+    async markRegistrationsImported(owner, ids, at) {
+      for (const id of ids) {
+        const item = registrations.get(id);
+        if (item && mine(owner)(item) && !item.importedAt) item.importedAt = at;
+      }
+    },
+
+    /* notas fiscais pendentes */
+    async setInvoiceRequests(owner, list, now = new Date()) {
+      const at = now.toISOString();
+      const keep = new Set(list.map((r) => r.id));
+      for (const request of list) {
+        const key = `${owner}|${request.id}`;
+        const current = invoices.get(key);
+        if (current && current.status !== "closed") Object.assign(current, request, { updatedAt: at });
+        else invoices.set(key, { ...request, ownerUid: owner, status: "open", photo: null, sentAt: null, sentBy: "", updatedAt: at });
+      }
+      for (const item of invoices.values()) {
+        if (mine(owner)(item) && item.status === "open" && !keep.has(item.id)) Object.assign(item, { status: "closed", updatedAt: at });
+      }
+    },
+    async listInvoicesForForm(owner, now = new Date()) {
+      const cutoff = cutoffISO(now);
+      return [...invoices.values()]
+        .filter(mine(owner))
+        .filter((i) => i.status === "open" || i.status === "sent" || (i.status === "done" && i.updatedAt >= cutoff))
+        .sort((a, b) => (a.paidAt < b.paidAt ? -1 : 1))
+        .map(invoiceFormView);
+    },
+    async attachInvoice(owner, id, photo, by, now = new Date()) {
+      const item = invoices.get(`${owner}|${id}`);
+      if (!item || item.status !== "open") return false;
+      Object.assign(item, { status: "sent", photo, sentBy: by, sentAt: now.toISOString(), updatedAt: now.toISOString() });
+      return true;
+    },
+    async listSentInvoices(owner) {
+      return [...invoices.values()].filter(mine(owner)).filter((i) => i.status === "sent").map(invoiceOwnerView);
+    },
+    async getInvoicePhoto(owner, id) {
+      return invoices.get(`${owner}|${id}`)?.photo ?? null;
+    },
+    async markInvoicesImported(owner, ids, at) {
+      for (const id of ids) {
+        const item = invoices.get(`${owner}|${id}`);
+        if (item && item.status === "sent") Object.assign(item, { status: "done", photo: null, updatedAt: at });
+      }
+    },
   };
 }
 
@@ -153,6 +227,38 @@ const SCHEMA = [
     revoked INTEGER NOT NULL DEFAULT 0
   )`,
   `CREATE INDEX IF NOT EXISTS links_uid ON links (uid)`,
+  // Cadastros (chave Pix, telefone) enviados pelo link do funcionário.
+  `CREATE TABLE IF NOT EXISTS registrations (
+    id TEXT PRIMARY KEY,
+    owner_uid TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    submitted_by TEXT,
+    kind TEXT NOT NULL,
+    payee_id TEXT,
+    name TEXT NOT NULL,
+    pix_key TEXT,
+    phone TEXT,
+    document TEXT,
+    notes TEXT,
+    imported_at TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS registrations_owner ON registrations (owner_uid, imported_at)`,
+  // Notas fiscais pendentes (Pix pago sem NF): o dono publica, o funcionário anexa.
+  `CREATE TABLE IF NOT EXISTS invoice_requests (
+    owner_uid TEXT NOT NULL,
+    id TEXT NOT NULL,
+    payee_id TEXT,
+    payee_name TEXT NOT NULL,
+    amount REAL NOT NULL,
+    paid_at TEXT,
+    description TEXT,
+    status TEXT NOT NULL DEFAULT 'open',
+    photo TEXT,
+    sent_at TEXT,
+    sent_by TEXT,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (owner_uid, id)
+  )`,
 ];
 
 // Coluna nova em banco que já existia: falha se já foi criada, e tudo bem.
@@ -320,6 +426,124 @@ export function createD1Store(db) {
         .prepare(`INSERT INTO settings (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = excluded.v`)
         .bind(`flag:${key}`, String(value))
         .run();
+    },
+
+    /* cadastros enviados pelo link */
+    async insertRegistration(owner, r) {
+      await ensure();
+      await db
+        .prepare(
+          `INSERT INTO registrations (id, owner_uid, created_at, submitted_by, kind, payee_id, name, pix_key, phone, document, notes)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
+        )
+        .bind(r.id, owner, r.createdAt, r.submittedBy, r.kind, r.payeeId, r.name, r.pixKey, r.phone, r.document, r.notes)
+        .run();
+    },
+    async listRegistrations(owner) {
+      await ensure();
+      const { results } = await db
+        .prepare(`SELECT * FROM registrations WHERE owner_uid = ?1 AND imported_at IS NULL ORDER BY created_at LIMIT 200`)
+        .bind(owner)
+        .all();
+      return results.map((row) => ({
+        id: row.id,
+        createdAt: row.created_at,
+        submittedBy: row.submitted_by ?? "",
+        kind: row.kind,
+        payeeId: row.payee_id ?? null,
+        name: row.name,
+        pixKey: row.pix_key ?? "",
+        phone: row.phone ?? "",
+        document: row.document ?? "",
+        notes: row.notes ?? "",
+      }));
+    },
+    async markRegistrationsImported(owner, ids, at) {
+      await ensure();
+      if (!ids.length) return;
+      await db.batch(
+        ids.map((id) => db.prepare(`UPDATE registrations SET imported_at = ?1 WHERE id = ?2 AND owner_uid = ?3 AND imported_at IS NULL`).bind(at, id, owner)),
+      );
+    },
+
+    /* notas fiscais pendentes */
+    async setInvoiceRequests(owner, list, now = new Date()) {
+      await ensure();
+      const at = now.toISOString();
+      const keep = new Set(list.map((r) => r.id));
+      const { results } = await db.prepare(`SELECT id FROM invoice_requests WHERE owner_uid = ?1 AND status = 'open'`).bind(owner).all();
+      const statements = list.map((r) =>
+        db
+          .prepare(
+            `INSERT INTO invoice_requests (owner_uid, id, payee_id, payee_name, amount, paid_at, description, status, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'open', ?8)
+             ON CONFLICT(owner_uid, id) DO UPDATE SET payee_id = excluded.payee_id, payee_name = excluded.payee_name,
+               amount = excluded.amount, paid_at = excluded.paid_at, description = excluded.description, updated_at = excluded.updated_at,
+               status = CASE WHEN invoice_requests.status = 'closed' THEN 'open' ELSE invoice_requests.status END`,
+          )
+          .bind(owner, r.id, r.payeeId, r.payeeName, r.amount, r.paidAt, r.description, at),
+      );
+      for (const row of results) {
+        if (!keep.has(row.id)) {
+          statements.push(db.prepare(`UPDATE invoice_requests SET status = 'closed', updated_at = ?1 WHERE owner_uid = ?2 AND id = ?3 AND status = 'open'`).bind(at, owner, row.id));
+        }
+      }
+      if (statements.length) await db.batch(statements);
+    },
+    async listInvoicesForForm(owner, now = new Date()) {
+      await ensure();
+      const { results } = await db
+        .prepare(
+          `SELECT id, payee_name, amount, paid_at, description, status, sent_at, sent_by FROM invoice_requests
+           WHERE owner_uid = ?1 AND (status IN ('open', 'sent') OR (status = 'done' AND updated_at >= ?2))
+           ORDER BY paid_at LIMIT 200`,
+        )
+        .bind(owner, cutoffISO(now))
+        .all();
+      return results.map((row) =>
+        invoiceFormView({
+          id: row.id,
+          payeeName: row.payee_name,
+          amount: row.amount,
+          paidAt: row.paid_at,
+          description: row.description,
+          status: row.status,
+          sentAt: row.sent_at,
+          sentBy: row.sent_by,
+        }),
+      );
+    },
+    async attachInvoice(owner, id, photo, by, now = new Date()) {
+      await ensure();
+      const at = now.toISOString();
+      const result = await db
+        .prepare(`UPDATE invoice_requests SET status = 'sent', photo = ?1, sent_by = ?2, sent_at = ?3, updated_at = ?3 WHERE owner_uid = ?4 AND id = ?5 AND status = 'open'`)
+        .bind(photo, by, at, owner, id)
+        .run();
+      return (result?.meta?.changes ?? 0) > 0;
+    },
+    async listSentInvoices(owner) {
+      await ensure();
+      const { results } = await db
+        .prepare(`SELECT id, payee_name, amount, sent_at, sent_by FROM invoice_requests WHERE owner_uid = ?1 AND status = 'sent' LIMIT 100`)
+        .bind(owner)
+        .all();
+      return results.map((row) => invoiceOwnerView({ id: row.id, payeeName: row.payee_name, amount: row.amount, sentAt: row.sent_at, sentBy: row.sent_by }));
+    },
+    async getInvoicePhoto(owner, id) {
+      await ensure();
+      const row = await db.prepare(`SELECT photo FROM invoice_requests WHERE owner_uid = ?1 AND id = ?2`).bind(owner, id).first();
+      return row?.photo ?? null;
+    },
+    async markInvoicesImported(owner, ids, at) {
+      await ensure();
+      if (!ids.length) return;
+      // A foto sai do servidor do link: no app ela já foi guardada como comprovante.
+      await db.batch(
+        ids.map((id) =>
+          db.prepare(`UPDATE invoice_requests SET status = 'done', photo = NULL, updated_at = ?1 WHERE owner_uid = ?2 AND id = ?3 AND status = 'sent'`).bind(at, owner, id),
+        ),
+      );
     },
   };
 }

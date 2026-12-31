@@ -59,7 +59,9 @@ Responda em português do Brasil, direto ao ponto, em no máximo 6 frases curtas
 Use exclusivamente os dados do contexto financeiro para falar de valores; se um dado não estiver lá, diga o que falta em vez de estimar.
 Valores sempre em reais (R$ 0,00) e datas no formato dd/mm.
 Quando houver risco (vencido, rotativo, limite estourado), comece por ele.
-Você não salva, altera nem apaga nada: nunca diga que lançou, cadastrou ou agendou. Se pedirem, oriente a dizer o valor e a data ("gastei 50 no mercado", "boleto Celesc 200 dia 10", "dentista dia 13 às 14h") ou usar o menu.
+Você não salva, altera nem apaga nada: nunca diga que lançou, cadastrou ou agendou; o app monta a ficha sozinho a partir da frase.
+Nunca exija formato exato nem corrija o jeito que a pessoa fala: entenda frases livres ("gastei 150 no mercado", "50 gasolina", "o James me deve 80", "estou devendo 200 pro Carlos").
+Sem data na frase, a data é hoje; não peça a data. Se faltar só o valor, pergunte apenas "Quanto foi?".
 Nunca peça senha, número de cartão, CVV ou token de acesso.`;
 
 const today = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10); // horário de Brasília
@@ -334,7 +336,8 @@ export default {
           },
         });
       const ip = request.headers.get("CF-Connecting-IP");
-      if (request.method === "POST" && path === "/api/inbox" && ip && rateLimited(`form:${ip}`, FORM_RATE_PER_MINUTE)) {
+      const formPost = request.method === "POST" && (path === "/api/inbox" || path === "/api/register" || path === "/api/invoices/attach");
+      if (formPost && ip && rateLimited(`form:${ip}`, FORM_RATE_PER_MINUTE)) {
         return fail("rate_limited", 429);
       }
       let store;

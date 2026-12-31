@@ -18,8 +18,10 @@ import {
 import { useFinance } from "../state/financeContext.js";
 import { DUE_CARD, DUE_TEXT, dueTone } from "../lib/due.js";
 import { BarcodeBox, ReceiptChips } from "./Bills.jsx";
+import { InvoiceStatus, PendingInvoicesCard } from "./Invoices.jsx";
+import { checkPin } from "../lib/pin.js";
 import { PaymentModal } from "./Bills.jsx";
-import { Badge, Button, EmptyState, Field, Hero, IconButton, Input, Modal, Money, MoneyInput, Segmented, Select, Textarea } from "./ui/primitives.jsx";
+import { Badge, Button, Card, EmptyState, Field, Hero, IconButton, Input, Modal, Money, MoneyInput, Segmented, Select, Textarea } from "./ui/primitives.jsx";
 
 const STATUS_TONE = { pending: "sky", partial: "warn", paid: "success" };
 const kindLabel = (kind) => PERSON_KINDS.find((k) => k.id === kind)?.label ?? "Funcionário";
@@ -49,6 +51,82 @@ function instantLabel(iso) {
 }
 
 /** Faixa de sincronização dos lançamentos do link: botão + "atualizado às". */
+/**
+ * Chave Pix nova enviada pelo link para alguém já cadastrado. Não troca
+ * sozinha: quem recebe o Pix só muda quando o dono confere e aceita (com a
+ * senha do app, se houver), porque é o golpe mais comum de troca de chave.
+ */
+function KeyChanges() {
+  const { state, settings, actions } = useFinance();
+  const [asking, setAsking] = useState(null);
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState("");
+  const list = state.keyChanges ?? [];
+  if (!list.length) return null;
+
+  const accept = async () => {
+    if (settings.pin && !(await checkPin(pin, settings.pin))) {
+      setPin("");
+      setError("Senha errada.");
+      return;
+    }
+    actions.resolveKeyChange(asking.id, true);
+    setAsking(null);
+    setPin("");
+    setError("");
+  };
+
+  return (
+    <Card className="bg-amber-50 ring-amber-200">
+      <p className="text-[15px] font-bold text-amber-900">Chave Pix nova enviada pelo link</p>
+      <p className="text-xs text-amber-800">Confira com a pessoa antes de aceitar. Até lá, vale a chave de antes.</p>
+      <ul className="mt-2 space-y-2">
+        {list.map((change) => (
+          <li key={change.id} className="rounded-2xl bg-white/80 p-3 text-xs">
+            <p className="text-sm font-semibold text-primary-dark">{change.personName}</p>
+            <p className="text-slate-500">Antes: {change.oldKey || "sem chave"}</p>
+            <p className="font-semibold text-amber-900">Nova: {change.pixKey}</p>
+            <p className="text-slate-500">Enviada por {change.submittedBy || "funcionário"}</p>
+            <div className="mt-2 flex gap-2">
+              <Button size="sm" onClick={() => { setError(""); setAsking(change); }}>
+                Aceitar
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => actions.resolveKeyChange(change.id, false)}>
+                Recusar
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {asking ? (
+        <Modal
+          open
+          title={`Trocar a chave de ${asking.personName}?`}
+          description={`Os próximos Pix para ${asking.personName} vão para ${asking.pixKey}.`}
+          onClose={() => setAsking(null)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setAsking(null)}>
+                Cancelar
+              </Button>
+              <Button onClick={accept} disabled={Boolean(settings.pin) && pin.length < 4}>
+                Trocar a chave
+              </Button>
+            </>
+          }
+        >
+          {settings.pin ? (
+            <Field label="Senha do app">
+              <Input type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))} />
+            </Field>
+          ) : null}
+          {error ? <p className="text-xs font-semibold text-red-600">{error}</p> : null}
+        </Modal>
+      ) : null}
+    </Card>
+  );
+}
+
 function SyncBar() {
   const { external } = useFinance();
   const { configured, status, syncNow } = external;
@@ -135,6 +213,8 @@ export default function Team() {
       />
 
       <SyncBar />
+      <KeyChanges />
+      <PendingInvoicesCard />
 
       {people.length ? (
         <Segmented options={FILTERS} value={filter} onChange={setFilter} />
@@ -496,6 +576,7 @@ function History({ bills, person, onReopen, onDelete, onPhoto, onConfirm }) {
                 </ul>
               ) : null}
               <ReceiptChips bill={bill} />
+              <InvoiceStatus bill={bill} />
               <div className="mt-1 flex items-center justify-end gap-1">
                 {status === "pending" ? null : (
                   <button
@@ -588,6 +669,7 @@ const EMPTY_PERSON = {
   weekday: 5,
   weekdays: [1, 2, 3, 4, 5],
   preferredMethod: "pix",
+  requiresInvoice: false,
 };
 
 function PersonFormModal({ person, open, onClose, onSave }) {
@@ -687,6 +769,16 @@ function PersonFormModal({ person, open, onClose, onSave }) {
         <Field label="Valor combinado (R$)" hint="Sugerido ao lançar um pagamento e usado na recorrência.">
           <MoneyInput value={form.agreedAmount} onChange={(agreedAmount) => update({ agreedAmount })} placeholder="1.500,00" />
         </Field>
+
+        <label className="flex items-start justify-between gap-3 rounded-2xl bg-slate-50 p-3 text-sm font-semibold text-primary-dark">
+          <span>
+            Exige nota fiscal (MEI)
+            <span className="block text-xs font-normal text-slate-500">
+              Todo Pix para esta pessoa pede a nota. Sem ela, só com a senha, e o Clézio cobra a nota depois.
+            </span>
+          </span>
+          <input type="checkbox" className="mt-1 size-5 accent-primary" checked={Boolean(form.requiresInvoice)} onChange={(event) => update({ requiresInvoice: event.target.checked })} />
+        </label>
 
         <div className="space-y-3 rounded-2xl bg-slate-50 p-3">
           <label className="flex items-center justify-between gap-3 text-sm font-semibold text-primary-dark">

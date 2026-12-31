@@ -13,7 +13,7 @@ export function cleanMeta(meta) {
   if (!meta || typeof meta !== "object") return null;
   const text = (value, max) => (value === undefined || value === null ? undefined : String(value).slice(0, max));
   const out = {
-    kind: meta.kind === "photo" ? "photo" : "payment",
+    kind: meta.kind === "photo" || meta.kind === "invoice" ? meta.kind : "payment",
     direction: meta.direction === "receive" ? "receive" : "pay",
     creditor: text(meta.creditor, 80),
     category: text(meta.category, 40),

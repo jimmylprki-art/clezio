@@ -115,3 +115,31 @@ export function formatFieldValue(field, value, brl) {
 export function customCategoryIdFor(customCategories, name) {
   return (customCategories ?? []).find((cat) => cat.direction === "pay" && cat.name === name)?.id ?? null;
 }
+
+/* ---------------------------------------------- dívida dita ao Secretário */
+
+const foldName = (value) =>
+  String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Categoria criada na hora quando a pessoa ainda não tem nenhuma do tipo. */
+export const DEFAULT_DEBT_CATEGORY = { receive: "Me devem", pay: "Eu devo" };
+
+/**
+ * Onde lançar a dívida dita ao Secretário: a categoria do mesmo tipo que
+ * leva o nome da pessoa ("James me deve"), senão a padrão ("Me devem" /
+ * "Eu devo"), senão a única do tipo. null = criar a padrão.
+ */
+export function debtCategoryFor(customCategories, direction, person) {
+  const mine = (customCategories ?? []).filter((cat) => cat.direction === direction);
+  const who = foldName(person);
+  return (
+    (who ? mine.find((cat) => ` ${foldName(cat.name)} `.includes(` ${who} `)) : null) ??
+    mine.find((cat) => foldName(cat.name) === foldName(DEFAULT_DEBT_CATEGORY[direction])) ??
+    (mine.length === 1 ? mine[0] : null)
+  );
+}

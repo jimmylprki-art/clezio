@@ -10,8 +10,10 @@ const STYLE = `
 header{background:linear-gradient(135deg,var(--pd),var(--p));color:#fff;padding:18px 16px 54px}
 header h1{margin:0;font-size:20px}header p{margin:4px 0 0;opacity:.75;font-size:13px}
 main{max-width:560px;margin:-40px auto 40px;padding:0 12px}
-.tabs{display:flex;gap:4px;background:#fff;border-radius:16px;padding:4px;box-shadow:0 8px 30px -20px #0f172a}
-.tabs button{flex:1;border:0;background:none;padding:10px;border-radius:12px;font-weight:600;color:var(--mut);font-size:14px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;background:#fff;border-radius:16px;padding:4px;box-shadow:0 8px 30px -20px #0f172a}
+.tabs button{flex:1 1 40%;border:0;background:none;padding:10px;border-radius:12px;font-weight:600;color:var(--mut);font-size:14px}
+.nf{display:block}.nf .top{display:flex;justify-content:space-between;gap:10px}.nf input[type=file]{margin-top:8px}
+.s-sent{background:#dbeafe;color:#1e40af}.s-done{background:#d1fae5;color:#065f46}
 .tabs button[aria-selected=true]{background:var(--p);color:#fff}
 .card{background:#fff;border-radius:20px;padding:16px;margin-top:12px;box-shadow:0 8px 30px -24px #0f172a}
 label{display:block;font-size:12px;font-weight:600;color:#334155;margin:12px 0 4px}
@@ -122,9 +124,81 @@ async function loadEntries() {
 
 function showTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
-  $("#tab-new").classList.toggle("hidden", name !== "new");
-  $("#tab-list").classList.toggle("hidden", name !== "list");
+  ["new", "reg", "nf", "list"].forEach((t) => $("#tab-" + t).classList.toggle("hidden", name !== t));
   if (name === "list") loadEntries();
+  if (name === "nf") loadInvoices();
+  if (name === "reg") renderRegWho();
+}
+
+/* ---------- cadastro (chave Pix, telefone, CPF/CNPJ) ---------- */
+let regKind = "supplier";
+function renderRegWho() {
+  const list = payees.filter((p) => p.kind === regKind);
+  $("#regWho").innerHTML = '<option value="">— Pessoa nova —</option>' + list.map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name) + " (já cadastrado)</option>").join("");
+  onRegWho();
+}
+function onRegWho() { $("#regNameWrap").classList.toggle("hidden", Boolean($("#regWho").value)); }
+
+async function submitReg(ev) {
+  ev.preventDefault();
+  const err = $("#regErr"); err.textContent = "";
+  const payeeId = $("#regWho").value || null;
+  const body = { submittedBy: $("#regBy").value.trim(), kind: regKind, payeeId, name: $("#regName").value.trim(),
+    pixKey: $("#regPix").value.trim(), phone: $("#regPhone").value.trim(), document: $("#regDoc").value.trim(), notes: $("#regNotes").value.trim() };
+  if (!payeeId && !body.name) { err.textContent = "Escreva o nome."; return; }
+  if (payeeId && !body.pixKey && !body.phone && !body.document) { err.textContent = "Preencha a chave Pix, o telefone ou o CPF/CNPJ."; return; }
+  localStorage.setItem("clezio.by", body.submittedBy);
+  const btn = $("#regSend"); btn.disabled = true; btn.textContent = "Enviando…";
+  try {
+    const r = await api("/api/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.field === "payeeId" ? "Essa pessoa não está mais na lista." : "Não deu para enviar. Confira os campos.");
+    $("#regOk").textContent = data.registration.name + " · " + KIND[data.registration.kind] + (payeeId && body.pixKey ? " · a chave nova vale depois que o Clézio confirmar" : "");
+    $("#regForm").classList.add("hidden"); $("#regDone").classList.remove("hidden");
+  } catch (e) { err.textContent = e.message || "Sem conexão. Tente de novo."; }
+  finally { btn.disabled = false; btn.textContent = "Enviar cadastro"; }
+}
+function resetReg() {
+  ["#regName", "#regPix", "#regPhone", "#regDoc", "#regNotes"].forEach((s) => ($(s).value = ""));
+  $("#regDone").classList.add("hidden"); $("#regForm").classList.remove("hidden"); renderRegWho();
+}
+
+/* ---------- notas fiscais pendentes ---------- */
+function readFile(file) {
+  return new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => fail(new Error("Não consegui ler o arquivo.")); r.readAsDataURL(file); });
+}
+async function invoiceFile(file) {
+  if (file.type === "application/pdf") {
+    if (file.size > 500000) throw new Error("PDF grande demais. Mande uma foto ou print da nota.");
+    return readFile(file);
+  }
+  return compress(file);
+}
+async function loadInvoices() {
+  const box = $("#nfList");
+  box.innerHTML = '<p class="empty">Carregando…</p>';
+  try {
+    const r = await api("/api/invoices");
+    if (!r.ok) throw new Error();
+    const { invoices } = await r.json();
+    $("#countNf").textContent = invoices.filter((i) => i.status === "open").length;
+    if (!invoices.length) { box.innerHTML = '<p class="empty">Nenhuma nota fiscal pendente. ✓</p>'; return; }
+    box.innerHTML = '<ul class="list">' + invoices.map((i) => {
+      const pill = i.status === "done" ? '<span class="pill s-done">Recebida ✓</span>' : i.status === "sent" ? '<span class="pill s-sent">Enviada, aguardando o Clézio</span>' : '<span class="pill s-late">Falta a nota</span>';
+      const attach = i.status === "open" ? '<input type="file" accept="image/*,application/pdf" data-id="' + esc(i.id) + '"><p class="err" data-err="' + esc(i.id) + '"></p>' : "";
+      return '<li class="nf"><div class="top"><div><div class="who">' + esc(i.payeeName) + '</div><div class="meta">Pix pago ' + (i.paidAt ? "em " + dmy(i.paidAt) : "") + (i.description ? " · " + esc(i.description) : "") + (i.sentBy ? " · enviada por " + esc(i.sentBy) : "") + "</div>" + pill + '</div><div class="amt">' + brl(i.amount) + "</div></div>" + attach + "</li>";
+    }).join("") + "</ul>";
+    box.querySelectorAll("input[type=file]").forEach((input) => input.addEventListener("change", async (ev) => {
+      const file = ev.target.files[0]; if (!file) return;
+      const id = input.dataset.id; const err = box.querySelector('[data-err="' + id + '"]'); err.textContent = "Enviando…";
+      try {
+        const photo = await invoiceFile(file);
+        const r = await api("/api/invoices/attach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, photo, submittedBy: $("#by").value.trim() || localStorage.getItem("clezio.by") || "" }) });
+        if (!r.ok) throw new Error(r.status === 413 ? "Arquivo grande demais." : r.status === 409 ? "Essa nota já foi enviada." : "Não deu para enviar.");
+        loadInvoices();
+      } catch (e) { err.textContent = e.message || "Sem conexão. Tente de novo."; }
+    }));
+  } catch { box.innerHTML = '<p class="empty">Sem conexão. Tente de novo.</p>'; }
 }
 
 async function submit(ev) {
@@ -175,8 +249,13 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   $("#form").addEventListener("submit", submit);
   $("#again").addEventListener("click", resetForm);
-  setSeg("#kind", kind); setSeg("#method", method); setSeg("#filters", filter); onMethod();
-  loadPayees(); loadEntries();
+  $("#regBy").value = localStorage.getItem("clezio.by") || "";
+  document.querySelectorAll("#regKind button").forEach((b) => b.addEventListener("click", () => { regKind = b.dataset.v; setSeg("#regKind", regKind); renderRegWho(); }));
+  $("#regWho").addEventListener("change", onRegWho);
+  $("#regForm").addEventListener("submit", submitReg);
+  $("#regAgain").addEventListener("click", resetReg);
+  setSeg("#kind", kind); setSeg("#method", method); setSeg("#filters", filter); setSeg("#regKind", regKind); onMethod();
+  loadPayees(); loadEntries(); loadInvoices();
 });
 `;
 
@@ -187,10 +266,12 @@ export function formPage() {
 <meta name="robots" content="noindex,nofollow"><title>Lançar conta · Clézio</title>
 <style>${STYLE}</style></head>
 <body>
-<header><h1>Lançar conta</h1><p>Contas de fornecedores e da equipe para o Clézio pagar.</p></header>
+<header><h1>Lançar conta</h1><p>Contas, cadastros e notas fiscais de fornecedores e da equipe para o Clézio.</p></header>
 <main>
   <div class="tabs" role="tablist">
     <button type="button" role="tab" data-tab="new" aria-selected="true">Lançar</button>
+    <button type="button" role="tab" data-tab="reg" aria-selected="false">Cadastrar</button>
+    <button type="button" role="tab" data-tab="nf" aria-selected="false">Notas fiscais pendentes (<span id="countNf">0</span>)</button>
     <button type="button" role="tab" data-tab="list" aria-selected="false">Lançamentos (<span id="countOpen">0</span> pendentes)</button>
   </div>
 
@@ -222,7 +303,7 @@ export function formPage() {
         <button type="button" data-v="transferencia">Transferência</button>
       </div>
       <div id="pixWrap"><label for="pixKey">Chave Pix do fornecedor</label><input id="pixKey" maxlength="120" placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"></div>
-      <p id="staffPix" class="hint hidden">A chave Pix de funcionários e freelancers fica no cadastro do Clézio.</p>
+      <p id="staffPix" class="hint hidden">A chave Pix de funcionários e freelancers fica no cadastro do Clézio. Para mandar uma chave, use a aba Cadastrar.</p>
       <div id="boletoWrap" class="hidden"><label for="boleto">Linha digitável do boleto</label><input id="boleto" inputmode="numeric" maxlength="120"></div>
 
       <label for="desc">Descrição</label>
@@ -239,6 +320,44 @@ export function formPage() {
       <b>Enviado ✓</b><p id="okText"></p>
       <button id="again" class="btn" type="button">Lançar outro</button>
     </div>
+  </section>
+
+  <section id="tab-reg" class="hidden">
+    <form id="regForm" class="card" autocomplete="off">
+      <label for="regBy">Seu nome</label>
+      <input id="regBy" maxlength="60" placeholder="Quem está cadastrando">
+
+      <label>Quem você vai cadastrar</label>
+      <div class="seg" id="regKind">
+        <button type="button" data-v="supplier">Fornecedor</button>
+        <button type="button" data-v="employee">Funcionário</button>
+        <button type="button" data-v="freelancer">Freelancer</button>
+      </div>
+      <select id="regWho" aria-label="Pessoa" style="margin-top:8px"></select>
+      <div id="regNameWrap"><label for="regName">Nome</label><input id="regName" maxlength="80" placeholder="Nome completo ou da empresa"></div>
+
+      <label for="regPix">Chave Pix</label>
+      <input id="regPix" maxlength="120" placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória">
+      <div class="row">
+        <div><label for="regPhone">Telefone</label><input id="regPhone" inputmode="tel" maxlength="30"></div>
+        <div><label for="regDoc">CPF/CNPJ</label><input id="regDoc" inputmode="numeric" maxlength="20"></div>
+      </div>
+      <label for="regNotes">Observação</label>
+      <textarea id="regNotes" maxlength="200" placeholder="Ex.: motoboy de segunda a sábado"></textarea>
+      <p class="hint">O cadastro vai direto para o Clézio. Chave Pix nova de quem já está cadastrado só vale depois que o dono confirmar.</p>
+
+      <p id="regErr" class="err" role="alert"></p>
+      <button id="regSend" class="btn" type="submit">Enviar cadastro</button>
+    </form>
+    <div id="regDone" class="card ok hidden">
+      <b>Cadastro enviado ✓</b><p id="regOk"></p>
+      <button id="regAgain" class="btn" type="button">Cadastrar outro</button>
+    </div>
+  </section>
+
+  <section id="tab-nf" class="card hidden">
+    <div id="nfList"></div>
+    <p class="hint">Pix pagos sem a nota fiscal. Anexe a foto ou o PDF da nota: o Clézio dá baixa sozinho.</p>
   </section>
 
   <section id="tab-list" class="card hidden">

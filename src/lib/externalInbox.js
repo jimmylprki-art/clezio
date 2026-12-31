@@ -172,3 +172,79 @@ export function statusChanges(previous, current) {
   return changes;
 }
 
+
+/* --------------------------------------------- cadastros enviados pelo link */
+
+const dmy = (iso) => (iso ? `${String(iso).slice(8, 10)}/${String(iso).slice(5, 7)}` : "");
+
+/**
+ * Junta os cadastros do link ao estado. Pessoa nova entra no cadastro. Para
+ * quem já existe, o que estava em branco (chave, telefone, CPF/CNPJ) é
+ * preenchido; chave Pix DIFERENTE da que já existe não troca sozinha: vai
+ * para `keyChanges`, e só vale depois que o dono aceita (segurança contra
+ * troca de chave de quem recebe).
+ */
+export function mergeRegistrations(state, registrations) {
+  const importedIds = [];
+  let people = state.people ?? [];
+  let keyChanges = state.keyChanges ?? [];
+  let changed = false;
+  const known = new Set(keyChanges.map((item) => item.id));
+
+  for (const reg of registrations ?? []) {
+    importedIds.push(reg.id);
+    if (known.has(reg.id)) continue;
+    const by = reg.submittedBy || "funcionário";
+    const person =
+      (reg.payeeId && people.find((p) => p.id === reg.payeeId)) ||
+      people.find((p) => p.kind === reg.kind && fold(p.name) === fold(reg.name)) ||
+      null;
+    if (!person) {
+      people = [
+        ...people,
+        normalizePerson({
+          id: uid("person"),
+          name: reg.name,
+          kind: reg.kind,
+          pixKey: reg.pixKey,
+          pixKeyType: guessPixKeyType(reg.pixKey),
+          phone: reg.phone,
+          document: reg.document,
+          notes: [reg.notes, `Cadastrado pelo link por ${by} em ${dmy(reg.createdAt)}.`].filter(Boolean).join(" "),
+        }),
+      ];
+      changed = true;
+      continue;
+    }
+    const patch = {};
+    if (reg.phone && !person.phone) patch.phone = reg.phone;
+    if (reg.document && !person.document) patch.document = reg.document;
+    if (reg.pixKey && !person.pixKey) {
+      patch.pixKey = reg.pixKey;
+      patch.pixKeyType = guessPixKeyType(reg.pixKey);
+    }
+    if (Object.keys(patch).length) {
+      people = people.map((p) => (p.id === person.id ? normalizePerson({ ...p, ...patch }) : p));
+      changed = true;
+    }
+    if (reg.pixKey && person.pixKey && reg.pixKey.trim() !== person.pixKey.trim()) {
+      keyChanges = [
+        ...keyChanges,
+        {
+          id: reg.id,
+          personId: person.id,
+          personName: person.name,
+          oldKey: person.pixKey,
+          pixKey: reg.pixKey,
+          pixKeyType: guessPixKeyType(reg.pixKey),
+          submittedBy: reg.submittedBy || "",
+          createdAt: reg.createdAt,
+        },
+      ];
+      known.add(reg.id);
+      changed = true;
+    }
+  }
+  if (!changed) return { state, importedIds };
+  return { state: { ...state, people, keyChanges }, importedIds };
+}
