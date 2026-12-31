@@ -103,7 +103,10 @@ const STOP = new Set(
     "me eu ele ela eles elas voce vc meu minha seu sua dele dela " +
     "ta tá esta está estou to tô ficou fiquei vai vou tenho tem deve devem devo devendo deveu emprestei emprestou emprestado " +
     "pagar paguei pago pagou gastei comprei custou gasto compra reais real conto contos valor dinheiro pix " +
-    "hoje ontem anteontem amanha amanhã dia mes mês semana ano mais menos tambem também so só ja já ainda"
+    "hoje ontem anteontem amanha amanhã dia mes mês semana ano mais menos tambem também so só ja já ainda " +
+    // contas e lugares não são gente: "tenho que pagar a luz" não é dívida com a "Luz"
+    "luz agua água internet aluguel boleto boletos conta contas fatura cartao cartão condominio condomínio iptu " +
+    "mercado supermercado gasolina posto farmacia farmácia ifood banco loja escola"
   ).split(" "),
 );
 

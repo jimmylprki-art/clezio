@@ -167,3 +167,9 @@ describe("cadastros enviados pelo link", () => {
     expect(hydrate({ bills: [] }).keyChanges).toEqual([]);
   });
 });
+
+describe("conta não é pessoa", () => {
+  it("tenho que pagar a luz não vira dívida", () => {
+    expect(parseDebt("tenho que pagar a luz amanhã", TODAY)).toBeNull();
+  });
+});
