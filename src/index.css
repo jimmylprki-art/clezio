@@ -82,6 +82,20 @@
 html:has(.big-text) body {
   zoom: 1.15;
 }
+/* 100dvh também é ampliado pelo zoom: sem isto sobra rolagem em tela vazia. */
+.big-text {
+  min-height: calc(100dvh / 1.15);
+}
+
+/* Link pequeno com área de toque de dedo, sem mudar o tamanho do texto. */
+.tap {
+  position: relative;
+}
+.tap::after {
+  content: "";
+  position: absolute;
+  inset: -0.6rem -0.4rem;
+}
 
 /* Brilho (glow): só sombra e degradê, sem animação nem desfoque de tela, para
    não pesar em celular simples. --glow regula a força: 0 desliga, 1 é o forte. */

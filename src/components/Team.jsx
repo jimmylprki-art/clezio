@@ -581,7 +581,7 @@ function History({ bills, person, onReopen, onDelete, onPhoto, onConfirm }) {
                 {status === "pending" ? null : (
                   <button
                     type="button"
-                    className="text-xs font-semibold text-slate-500 hover:text-primary"
+                    className="tap text-xs font-semibold text-slate-500 hover:text-primary"
                     onClick={() =>
                       onConfirm({
                         title: "Desfazer as baixas?",
@@ -781,7 +781,7 @@ function PersonFormModal({ person, open, onClose, onSave }) {
         </label>
 
         <div className="space-y-3 rounded-2xl bg-slate-50 p-3">
-          <label className="flex items-center justify-between gap-3 text-sm font-semibold text-primary-dark">
+          <label className="flex min-h-9 items-center justify-between gap-3 text-sm font-semibold text-primary-dark">
             <span className="inline-flex items-center gap-2">
               <Repeat className="size-4" /> Pagamento recorrente
             </span>
@@ -854,7 +854,7 @@ function PersonFormModal({ person, open, onClose, onSave }) {
           ) : null}
         </div>
 
-        <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+        <label className="flex min-h-9 items-center gap-2 text-xs font-semibold text-slate-600">
           <input type="checkbox" className="size-4 accent-primary" checked={form.active} onChange={(event) => update({ active: event.target.checked })} />
           Ativo (desmarque para pausar a recorrência sem apagar o cadastro)
         </label>

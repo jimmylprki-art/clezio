@@ -167,6 +167,7 @@ export default function Bills({ openNew = false, focusSearch = false }) {
         </p>
       ) : (
         <Segmented
+          wrap={FILTERS.length > 4}
           value={filter}
           onChange={setFilter}
           options={FILTERS.map((option) => ({
@@ -191,7 +192,7 @@ export default function Bills({ openNew = false, focusSearch = false }) {
       ) : null}
 
       {!searching && teamCount > 0 && filter !== "team" ? (
-        <label className="flex items-center gap-2 px-1 text-xs font-semibold text-slate-500">
+        <label className="flex min-h-9 items-center gap-2 px-1 text-xs font-semibold text-slate-500">
           <input type="checkbox" className="size-4 accent-primary" checked={hideTeam} onChange={(event) => setHideTeam(event.target.checked)} />
           Ocultar pagamentos do Pix ({teamCount})
         </label>
@@ -395,7 +396,7 @@ export function BarcodeBox({ bill, onSave }) {
 
   if (!code) {
     return onSave ? (
-      <button type="button" onClick={() => setEditing(true)} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+      <button type="button" onClick={() => setEditing(true)} className="tap mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
         <Barcode className="size-3.5" /> Adicionar código de barras
       </button>
     ) : null;
@@ -409,7 +410,7 @@ export function BarcodeBox({ bill, onSave }) {
         {barcodeIsValid(code) ? null : <span className="block font-sans text-amber-700">Confira: lido errado</span>}
       </p>
       {onSave ? (
-        <button type="button" className="text-xs font-semibold text-slate-500 hover:text-primary" onClick={() => { setDraft(formatBarcode(code)); setEditing(true); }}>
+        <button type="button" className="tap text-xs font-semibold text-slate-500 hover:text-primary" onClick={() => { setDraft(formatBarcode(code)); setEditing(true); }}>
           editar
         </button>
       ) : null}
@@ -932,7 +933,7 @@ function ReceiptVerdict({ receipt, usedBy, creditor, verdict, typed, manualOk, o
               ? `O comprovante é de ${brl(verdict.amount)}, ${brl(verdict.extra)} a mais que a conta.`
               : "É um comprovante, mas não consegui ler o valor."}
       </p>
-      <label className="mt-2 flex items-center gap-2 font-semibold">
+      <label className="mt-1 flex min-h-9 items-center gap-2 font-semibold">
         <input type="checkbox" className="size-4" checked={manualOk} onChange={(event) => onManualOk(event.target.checked)} />
         {verdict?.status === "unknown" ? `Conferi: o comprovante é de ${brl(typed)}` : "Conferi: é desta conta mesmo"}
       </label>

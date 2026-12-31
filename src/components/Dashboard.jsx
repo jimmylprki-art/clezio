@@ -372,7 +372,7 @@ function Thermometer({ buckets, income, onIncome }) {
           <button
             type="button"
             onClick={() => onIncome(0)}
-            className="text-xs font-semibold text-slate-500 hover:text-primary"
+            className="tap text-xs font-semibold text-slate-500 hover:text-primary"
           >
             alterar renda
           </button>

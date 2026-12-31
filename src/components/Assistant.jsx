@@ -500,7 +500,7 @@ export default function Assistant({ pendingAsk, onPendingConsumed, autoCamera = 
                 send(input);
               }
             }}
-            className="max-h-28 min-h-11! flex-1 resize-none border-0 py-2.5 focus:ring-0"
+            className="max-h-28 min-h-11! flex-1 resize-none! border-0 px-1! py-2.5 focus:ring-0 placeholder:whitespace-nowrap"
           />
 
           <Button onClick={() => send(input)} disabled={!input.trim() || busy} className="size-11 rounded-full p-0" aria-label="Enviar">

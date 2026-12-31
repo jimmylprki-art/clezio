@@ -10,7 +10,7 @@ function MonthSwitcher() {
   const isCurrent = activeMonth === currentMonthKey();
 
   return (
-    <div className="mx-auto flex w-full max-w-xs items-center justify-between rounded-2xl bg-white p-1 ring-1 ring-primary/10">
+    <div className="mx-auto flex w-full items-center justify-between rounded-2xl bg-white p-1 sm:max-w-xs ring-1 ring-primary/10">
       <IconButton
         label="Mês anterior"
         className="size-8"
@@ -22,7 +22,7 @@ function MonthSwitcher() {
         type="button"
         onClick={() => actions.setActiveMonth(currentMonthKey())}
         className={cx(
-          "flex-1 px-1 text-center text-sm font-semibold first-letter:uppercase",
+          "h-8 flex-1 px-1 text-center text-sm font-semibold first-letter:uppercase",
           isCurrent ? "text-primary" : "text-slate-500 hover:text-primary",
         )}
         title={isCurrent ? "Mês atual" : "Voltar para o mês atual"}
@@ -82,7 +82,7 @@ export default function AppShell({ tab, onTabChange, onMenu, onPreferences, chil
               <div className="min-w-0 leading-tight">
                 <p className="truncate text-base font-extrabold tracking-tight text-primary-dark">{settings.appName || "Clézio"}</p>
                 <p className="truncate text-xs font-medium text-slate-500 first-letter:uppercase">
-                  {new Date().toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "long" })}
+                  {new Date().toLocaleDateString("pt-BR", settings.bigText ? { day: "numeric", month: "short" } : { weekday: "short", day: "numeric", month: "long" })}
                 </p>
               </div>
               <SyncBadge />

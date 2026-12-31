@@ -21,7 +21,7 @@ function Box({ icon: Icon, title, children }) {
 
 function CheckRow({ label, checked, onChange, disabled }) {
   return (
-    <label className="flex items-center justify-between gap-3 text-sm font-semibold text-slate-700">
+    <label className="flex min-h-9 items-center justify-between gap-3 text-sm font-semibold text-slate-700">
       {label}
       <input type="checkbox" className="size-5 shrink-0 accent-primary" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
     </label>

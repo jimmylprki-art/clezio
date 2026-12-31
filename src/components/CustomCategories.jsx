@@ -131,8 +131,8 @@ function CategoryCard({ category, items, onEdit }) {
 
   return (
     <li className="rounded-3xl bg-slate-50/70 p-3 ring-1 ring-primary/5">
-      <div className="flex items-start justify-between gap-2">
-        <button type="button" onClick={() => setOpen(!open)} className="min-w-0 flex-1 text-left">
+      <div className="flex flex-wrap items-start gap-2">
+        <button type="button" onClick={() => setOpen(!open)} className="min-w-0 flex-[1_1_11rem] text-left">
           <p className="flex items-center gap-2 truncate text-sm font-bold text-primary-dark">
             {receiving ? (
               <ArrowDownLeft className="size-4 shrink-0 text-emerald-600" />
@@ -149,7 +149,7 @@ function CategoryCard({ category, items, onEdit }) {
             {late ? <Badge tone="danger">{late} atrasado{late > 1 ? "s" : ""}</Badge> : null}
           </p>
         </button>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           <IconButton label="Editar categoria" onClick={onEdit}>
             <Pencil className="size-4" />
           </IconButton>

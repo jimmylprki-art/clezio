@@ -139,7 +139,7 @@ export default function Categories({ onOpenSection }) {
                         setEditing(entry.category);
                         setDraft(moneyText(budget));
                       }}
-                      className="text-xs font-semibold text-primary hover:underline"
+                      className="tap text-xs font-semibold text-primary hover:underline"
                     >
                       {budget ? "ajustar meta" : "definir meta"}
                     </button>
@@ -197,7 +197,7 @@ function CustomShortcuts({ onOpenSection }) {
     <Card>
       <h2 className="text-[15px] font-bold text-primary-dark">Suas categorias</h2>
       <p className="mb-3 text-xs text-slate-500">Separadas pelo tipo. Toque para abrir.</p>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2">
         {tiles.map(({ id, label, icon: Icon, tone, items, word }) => (
           <button
             key={id}
