@@ -89,6 +89,8 @@ export function normalizePerson(raw = {}, now = new Date()) {
     agreedAmount: round2(Math.max(0, parseMoney(raw.agreedAmount) ?? 0)),
     notes: String(raw.notes ?? "").trim(),
     preferredMethod: PAYMENT_METHODS.some((m) => m.id === raw.preferredMethod) ? raw.preferredMethod : "pix",
+    // MEI (motoboy fixo, freelancer com CNPJ): todo pagamento pede a nota fiscal.
+    requiresInvoice: Boolean(raw.requiresInvoice),
     active: raw.active !== false,
     recurring: Boolean(raw.recurring),
     frequency,

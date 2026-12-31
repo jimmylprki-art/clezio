@@ -8,12 +8,14 @@
  * - No dia do vencimento: 09:30 e repete a cada 2 horas até 17:30.
  * - Vencido: todo dia, 09:30 e a cada 2 horas até 17:30, até a baixa.
  * - Pagamento recorrente da Equipe ainda não lançado: no dia, 09:30 e repete.
+ * - Nota fiscal de MEI pendente: a partir de 2 dias depois do Pix, todo dia às 09:30.
  * O plano é refeito a cada mudança, então o horizonte "anda" sozinho.
  */
 import { eventAlarms, eventWhen } from "./events.js";
 import { ALERT_STEPS, billRemaining, isBillSettled } from "./finance.js";
 import { brl, parseDay, toISODay } from "./format.js";
 import { TEAM_CATEGORY, matchesRule } from "./team.js";
+import { invoiceNagStart, pendingInvoices } from "./invoices.js";
 
 export const ALARM_HOUR = 9;
 export const ALARM_MINUTE = 30;
@@ -160,6 +162,25 @@ export function plannedAlarms({ bills = [], people = [], receivables = [], event
           body: `${brl(person.agreedAmount)} para pagar hoje.`,
         }),
       );
+    }
+  }
+
+  // Nota fiscal de MEI paga sem a nota: depois de 2 dias, um aviso por dia (09:30) até anexar.
+  const invoices = pendingInvoices(bills);
+  if (invoices.length) {
+    for (let iso = todayIso; iso <= lastIso; iso = addDays(iso, 1)) {
+      const due = invoices.filter((bill) => invoiceNagStart(bill) <= iso);
+      if (!due.length) continue;
+      plan.push({
+        id: alarmId(`invoice:${iso}`),
+        at: at(iso),
+        title: due.length === 1 ? `Nota fiscal pendente: ${due[0].creditor}` : `${due.length} notas fiscais pendentes`,
+        body:
+          due.length === 1
+            ? `Pix de ${brl(due[0].paidAmount || due[0].totalAmount)} pago sem a nota. Anexe no Clézio ou peça pelo link do funcionário.`
+            : `Pix pagos sem a nota (${due.map((bill) => bill.creditor).slice(0, 3).join(", ")}). Anexe no Clézio.`,
+        ...(due.length === 1 ? { billId: due[0].id } : {}),
+      });
     }
   }
 

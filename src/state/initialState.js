@@ -75,6 +75,13 @@ export function normalizeBill(bill) {
     photoId: bill.photoId ? String(bill.photoId) : null,
     installment: normalizeInstallment(bill.installment),
     extra: bill.extra && typeof bill.extra === "object" ? bill.extra : {},
+    // Nota fiscal (pessoa MEI): id da foto da NF, ou desde quando está pendente.
+    invoiceRequired: Boolean(bill.invoiceRequired),
+    invoiceId: bill.invoiceId ? String(bill.invoiceId) : null,
+    invoicePendingSince: bill.invoiceId ? null : bill.invoicePendingSince ? String(bill.invoicePendingSince).slice(0, 10) : null,
+    invoiceSkipReason: bill.invoiceSkipReason ? String(bill.invoiceSkipReason).slice(0, 200) : "",
+    invoiceAttachedAt: bill.invoiceAttachedAt ?? null,
+    invoiceFrom: bill.invoiceFrom ?? null,
   };
 }
 

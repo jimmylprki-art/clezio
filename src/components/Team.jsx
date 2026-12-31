@@ -18,6 +18,7 @@ import {
 import { useFinance } from "../state/financeContext.js";
 import { DUE_CARD, DUE_TEXT, dueTone } from "../lib/due.js";
 import { BarcodeBox, ReceiptChips } from "./Bills.jsx";
+import { InvoiceStatus, PendingInvoicesCard } from "./Invoices.jsx";
 import { PaymentModal } from "./Bills.jsx";
 import { Badge, Button, EmptyState, Field, Hero, IconButton, Input, Modal, Money, MoneyInput, Segmented, Select, Textarea } from "./ui/primitives.jsx";
 
@@ -135,6 +136,8 @@ export default function Team() {
       />
 
       <SyncBar />
+      <KeyChanges />
+      <PendingInvoicesCard />
 
       {people.length ? (
         <Segmented options={FILTERS} value={filter} onChange={setFilter} />
@@ -496,6 +499,7 @@ function History({ bills, person, onReopen, onDelete, onPhoto, onConfirm }) {
                 </ul>
               ) : null}
               <ReceiptChips bill={bill} />
+              <InvoiceStatus bill={bill} />
               <div className="mt-1 flex items-center justify-end gap-1">
                 {status === "pending" ? null : (
                   <button
@@ -588,6 +592,7 @@ const EMPTY_PERSON = {
   weekday: 5,
   weekdays: [1, 2, 3, 4, 5],
   preferredMethod: "pix",
+  requiresInvoice: false,
 };
 
 function PersonFormModal({ person, open, onClose, onSave }) {
@@ -687,6 +692,16 @@ function PersonFormModal({ person, open, onClose, onSave }) {
         <Field label="Valor combinado (R$)" hint="Sugerido ao lançar um pagamento e usado na recorrência.">
           <MoneyInput value={form.agreedAmount} onChange={(agreedAmount) => update({ agreedAmount })} placeholder="1.500,00" />
         </Field>
+
+        <label className="flex items-start justify-between gap-3 rounded-2xl bg-slate-50 p-3 text-sm font-semibold text-primary-dark">
+          <span>
+            Exige nota fiscal (MEI)
+            <span className="block text-xs font-normal text-slate-500">
+              Todo Pix para esta pessoa pede a nota. Sem ela, só com a senha, e o Clézio cobra a nota depois.
+            </span>
+          </span>
+          <input type="checkbox" className="mt-1 size-5 accent-primary" checked={Boolean(form.requiresInvoice)} onChange={(event) => update({ requiresInvoice: event.target.checked })} />
+        </label>
 
         <div className="space-y-3 rounded-2xl bg-slate-50 p-3">
           <label className="flex items-center justify-between gap-3 text-sm font-semibold text-primary-dark">

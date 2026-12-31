@@ -21,6 +21,7 @@ import { brl, currentMonthKey, dueLabel, momentLabel, monthLabel, parseMoney, pc
 import { useFinance } from "../state/financeContext.js";
 import { eventWhen, upcomingEvents } from "../lib/events.js";
 import EventModal from "./EventModal.jsx";
+import { PendingInvoicesCard } from "./Invoices.jsx";
 import { agendaItems, dailyBrief, monthRing, weekStrip } from "../lib/agenda.js";
 import {
   Badge,
@@ -60,6 +61,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
   return (
     <div className="space-y-4">
       {show("ring") ? <OwedHero snapshot={snapshot} bills={bills} /> : null}
+      <PendingInvoicesCard onlyOverdue />
       {show("brief") ? <BriefBubble bills={bills} onOpenChat={() => onNavigate("assistant")} /> : null}
       {show("agenda") ? <Agenda bills={bills} events={events} onNavigate={onNavigate} /> : null}
 
