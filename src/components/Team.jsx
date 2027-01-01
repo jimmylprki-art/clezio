@@ -670,6 +670,7 @@ const EMPTY_PERSON = {
   weekdays: [1, 2, 3, 4, 5],
   preferredMethod: "pix",
   requiresInvoice: false,
+  invoiceExempt: false,
 };
 
 function PersonFormModal({ person, open, onClose, onSave }) {
@@ -772,12 +773,13 @@ function PersonFormModal({ person, open, onClose, onSave }) {
 
         <label className="flex items-start justify-between gap-3 rounded-2xl bg-slate-50 p-3 text-sm font-semibold text-primary-dark">
           <span>
-            Exige nota fiscal (MEI)
+            Exige nota fiscal
             <span className="block text-xs font-normal text-slate-500">
-              Todo Pix para esta pessoa pede a nota. Sem ela, só com a senha, e o Clézio cobra a nota depois.
+              Todo pagamento pede a nota. Sem ela, só com a senha, e o Clézio avisa até a nota chegar.
+              {form.kind === "supplier" ? "" : " Desmarque para quem não emite nota."}
             </span>
           </span>
-          <input type="checkbox" className="mt-1 size-5 accent-primary" checked={Boolean(form.requiresInvoice)} onChange={(event) => update({ requiresInvoice: event.target.checked })} />
+          <input type="checkbox" className="mt-1 size-5 accent-primary" checked={form.kind === "supplier" ? Boolean(form.requiresInvoice) : !form.invoiceExempt} onChange={(event) => update(form.kind === "supplier" ? { requiresInvoice: event.target.checked } : { invoiceExempt: !event.target.checked })} />
         </label>
 
         <div className="space-y-3 rounded-2xl bg-slate-50 p-3">

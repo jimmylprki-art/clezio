@@ -1,21 +1,26 @@
 /**
- * Nota fiscal de quem é MEI (motoboy fixo, freelancer com CNPJ…).
+ * Nota fiscal dos pagamentos a funcionários e freelancers.
  *
- * No cadastro da pessoa liga-se "Exige nota fiscal". No pagamento, a NF entra
- * como o comprovante: anexa a nota, ou paga sem ela com a senha do app. Pago
- * sem NF, o pagamento fica com a nota pendente: depois de 2 dias o app começa
- * a cobrar (aviso diário) até alguém anexar — o dono no app ou o funcionário
- * pelo link, em "Notas fiscais pendentes".
+ * Vem ligada para todos eles; no cadastro dá para dispensar quem não emite nota
+ * (e ligar para um fornecedor). No pagamento, a NF entra como o comprovante:
+ * anexa a nota, ou paga sem ela com a senha do app. Pago sem NF, a nota aparece
+ * como pendente na hora e, depois de 2 dias, o app cobra todo dia até alguém
+ * anexar — o dono no app ou o funcionário pelo link, em "Notas fiscais pendentes".
  */
 import { parseDay, toISODay } from "./format.js";
+import { TEAM_CATEGORY } from "./team.js";
 
 /** Dias depois do pagamento sem NF até o app começar a cobrar. */
 export const INVOICE_GRACE_DAYS = 2;
 
-/** A pessoa deste pagamento exige nota fiscal? */
+/**
+ * Este pagamento exige nota fiscal? Vale o cadastro da pessoa; conta da Equipe
+ * sem pessoa ligada (lançada à mão ou de cadastro apagado) também exige.
+ */
 export function invoiceRequiredFor(bill, people) {
-  if (!bill?.payeeId) return false;
-  return Boolean((people ?? []).find((person) => person.id === bill.payeeId)?.requiresInvoice);
+  if (!bill) return false;
+  const person = bill.payeeId ? (people ?? []).find((item) => item.id === bill.payeeId) : null;
+  return person ? Boolean(person.requiresInvoice) : bill.category === TEAM_CATEGORY;
 }
 
 /** Pagamento que ficou sem a nota fiscal (e ainda não chegou). */
@@ -51,10 +56,10 @@ export const invoiceAttached = (invoiceId, from = "owner", now = new Date()) => 
   invoiceFrom: from,
 });
 
-/** Campos do pagamento feito sem a NF (com a senha). */
-export const invoiceSkipped = (reason, now = new Date()) => ({
+/** Campos do pagamento feito sem a NF (com a senha). `since`: pendência de uma parcela anterior, que não recomeça o prazo. */
+export const invoiceSkipped = (reason, now = new Date(), since = null) => ({
   invoiceRequired: true,
-  invoicePendingSince: toISODay(now),
+  invoicePendingSince: since || toISODay(now),
   invoiceSkipReason: String(reason ?? "").trim().slice(0, 200),
 });
 

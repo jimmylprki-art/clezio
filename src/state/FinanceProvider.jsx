@@ -419,7 +419,7 @@ export function FinanceProvider({ children }) {
     setState((prev) => ({
       ...prev,
       bills: prev.bills.map((bill) =>
-        bill.id === id ? { ...bill, paidAmount: 0, alertsSent: {}, payments: [] } : bill,
+        bill.id === id ? { ...bill, paidAmount: 0, alertsSent: {}, payments: [], invoicePendingSince: null } : bill,
       ),
     }));
   }, []);

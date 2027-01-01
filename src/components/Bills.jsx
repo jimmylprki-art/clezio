@@ -35,7 +35,7 @@ import { duplicateMessage, findDuplicateBill } from "../lib/duplicates.js";
 import { ONE_INSTALLMENT, installmentBills, resolveDates } from "../lib/installments.js";
 import { billInterest, interestSummary } from "../lib/interest.js";
 import { IMAGE_OR_PDF, isPdf, readPdf } from "../lib/pdf.js";
-import { checkPin } from "../lib/pin.js";
+import { checkPin, makePin } from "../lib/pin.js";
 import { INVOICE_GRACE_DAYS, invoiceAttached, invoiceRequiredFor, invoiceSkipped } from "../lib/invoices.js";
 import { InvoiceStatus } from "./Invoices.jsx";
 import InstallmentsField from "./InstallmentsField.jsx";
@@ -660,7 +660,7 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
         });
         invoicePatch = { invoiceRequired: true, ...invoiceAttached(invoiceId) };
       } else if (needsInvoice) {
-        invoicePatch = invoiceSkipped(invoiceReason);
+        invoicePatch = invoiceSkipped(invoiceReason, new Date(), bill.invoicePendingSince);
       }
       pay(bill.id, parsed, extra);
       if (invoicePatch) actions.updateBill(bill.id, invoicePatch);
@@ -756,7 +756,7 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
                 </Field>
               </>
             ) : (
-              <p className="text-xs text-amber-800">Crie antes a senha do app: menu, Nome, senha, letras e alarmes.</p>
+              <CreatePin />
             )}
             <Button size="sm" variant="ghost" onClick={() => setNoReceipt(false)}>
               Tenho o comprovante
@@ -804,11 +804,13 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
                     </Field>
                   )}
                   <p className="text-xs text-amber-800">
-                    A nota fica pendente: daqui a {INVOICE_GRACE_DAYS} dias o Clézio começa a cobrar todo dia, e ela aparece no link do funcionário em Notas fiscais pendentes.
+                    A nota fica pendente: o aviso fica no Início, daqui a {INVOICE_GRACE_DAYS} dias o Clézio cobra todo dia, e ela aparece no link do funcionário em Notas fiscais pendentes.
                   </p>
                 </>
+              ) : noReceipt ? (
+                <p className="text-xs text-amber-800">Crie a senha do app no quadro de cima.</p>
               ) : (
-                <p className="text-xs text-amber-800">Crie antes a senha do app: menu, Nome, senha, letras e alarmes.</p>
+                <CreatePin />
               )}
               <Button size="sm" variant="ghost" onClick={() => setNoInvoice(false)}>
                 Tenho a nota fiscal
@@ -819,7 +821,7 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
               <p className="flex items-center gap-1.5 text-xs font-semibold text-primary-dark">
                 <FileImage className="size-3.5" /> Nota fiscal <span className="text-red-600">*</span>
               </p>
-              <p className="mt-0.5 text-xs text-slate-500">{bill.creditor} é MEI: o pagamento pede a nota fiscal (foto, print ou PDF).</p>
+              <p className="mt-0.5 text-xs text-slate-500">Obrigatória para pagar {bill.creditor}: foto, print ou PDF da nota.</p>
               <input ref={invoiceRef} type="file" accept={IMAGE_OR_PDF} className="hidden" onChange={pickInvoice} />
               {invoicePhoto ? (
                 <div className="mt-2 flex items-center gap-3">
@@ -859,6 +861,42 @@ export function PaymentModal({ bill, onClose, title, mode = "pay" }) {
         <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
       </form>
     </Modal>
+  );
+}
+
+/** Quem ainda não tem a senha do app cria aqui mesmo, sem perder o que já preencheu. */
+function CreatePin() {
+  const { actions } = useFinance();
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [error, setError] = useState("");
+
+  const create = async () => {
+    setError("");
+    try {
+      const pin = await makePin(next);
+      if (next !== again) throw new Error("As duas senhas não são iguais.");
+      actions.setSettings({ pin });
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+  const field = (label, value, set) => (
+    <Field label={label}>
+      <Input type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={value} onChange={(event) => set(event.target.value.replace(/\D/g, ""))} />
+    </Field>
+  );
+
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-amber-800">Você ainda não tem a senha do app. Crie agora, com 4 a 8 números: ela vai ser pedida sempre que pagar assim.</p>
+      {field("Senha nova", next, setNext)}
+      {field("Repita a senha nova", again, setAgain)}
+      {error ? <p role="alert" className="text-xs font-semibold text-red-600">{error}</p> : null}
+      <Button size="sm" onClick={create} disabled={next.length < 4 || again.length < 4}>
+        Criar senha
+      </Button>
+    </div>
   );
 }
 

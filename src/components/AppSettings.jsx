@@ -149,7 +149,7 @@ function PinBox() {
   return (
     <Box icon={KeyRound} title="Senha do app">
       <p className="text-xs leading-relaxed text-slate-500">
-        Números, de 4 a 8. Protege a tela se alguém pegar o celular e libera a baixa sem comprovante. Se esquecer, saia da conta e entre com o e-mail.
+        Números, de 4 a 8. Protege a tela se alguém pegar o celular e libera a baixa sem comprovante ou sem nota fiscal. Se esquecer, saia da conta e entre com o e-mail.
       </p>
       {mode ? (
         <form onSubmit={submit} className="space-y-3">

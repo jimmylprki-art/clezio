@@ -6,7 +6,7 @@ import { debtCategoryFor } from "../customCategories.js";
 import { invoiceAttached, invoiceOverdue, invoiceRequestsForPublish, invoiceRequiredFor, invoiceSkipped, pendingInvoices } from "../invoices.js";
 import { plannedAlarms } from "../scheduledAlarms.js";
 import { mergeRegistrations } from "../externalInbox.js";
-import { normalizePerson } from "../team.js";
+import { mergePerson, normalizePerson } from "../team.js";
 import { createInitialState, hydrate, normalizeBill } from "../../state/initialState.js";
 
 const TODAY = new Date(2026, 11, 31, 18, 0); // quinta, 31/12/2026
@@ -100,8 +100,8 @@ describe("dívida com qualquer nome", () => {
   });
 });
 
-describe("nota fiscal do MEI", () => {
-  const people = [normalizePerson({ id: "moto", name: "Zé Motoboy", requiresInvoice: true }), normalizePerson({ id: "ana", name: "Ana" })];
+describe("nota fiscal de funcionário e freelancer", () => {
+  const people = [normalizePerson({ id: "moto", name: "Zé Motoboy" }), normalizePerson({ id: "ana", name: "Ana", invoiceExempt: true })];
   const paid = (extra = {}) =>
     normalizeBill({ id: "b1", creditor: "Zé Motoboy", totalAmount: 500, paidAmount: 500, dueDate: "2026-12-29", payeeId: "moto", payments: [{ amount: 500, date: "2026-12-29T10:00:00" }], ...extra });
 
@@ -110,6 +110,29 @@ describe("nota fiscal do MEI", () => {
     expect(people[1].requiresInvoice).toBe(false);
     expect(invoiceRequiredFor(paid(), people)).toBe(true);
     expect(invoiceRequiredFor({ payeeId: "ana" }, people)).toBe(false);
+  });
+  it("vem ligada para funcionário e freelancer, inclusive nos cadastros antigos", () => {
+    // Antes, todo cadastro era gravado com `requiresInvoice: false` sem ninguém escolher.
+    for (const kind of ["employee", "freelancer"]) {
+      expect(normalizePerson({ name: "X", kind, requiresInvoice: false }).requiresInvoice).toBe(true);
+    }
+    expect(normalizePerson({ name: "X", kind: "supplier" }).requiresInvoice).toBe(false);
+    expect(normalizePerson({ name: "X", kind: "supplier", requiresInvoice: true }).requiresInvoice).toBe(true);
+  });
+  it("a dispensa continua depois de salvar, sincronizar e editar", () => {
+    const again = normalizePerson(JSON.parse(JSON.stringify(people[1])));
+    expect(again).toMatchObject({ invoiceExempt: true, requiresInvoice: false });
+    expect(mergePerson(again, { phone: "47 9999" })).toMatchObject({ invoiceExempt: true, requiresInvoice: false });
+    expect(mergePerson(again, { invoiceExempt: false }).requiresInvoice).toBe(true);
+  });
+  it("conta da Equipe sem pessoa ligada também exige; boleto comum não", () => {
+    expect(invoiceRequiredFor({ category: "Equipe" }, people)).toBe(true);
+    expect(invoiceRequiredFor({ category: "Equipe", payeeId: "apagado" }, people)).toBe(true);
+    expect(invoiceRequiredFor({ category: "Equipe", payeeId: "ana" }, people)).toBe(false);
+    expect(invoiceRequiredFor({ category: "Moradia" }, people)).toBe(false);
+  });
+  it("segunda parcela sem nota não recomeça o prazo da primeira", () => {
+    expect(invoiceSkipped("x", new Date(2026, 11, 31), "2026-12-29").invoicePendingSince).toBe("2026-12-29");
   });
   it("pago sem NF fica pendente e cobra depois de 2 dias", () => {
     const bill = paid(invoiceSkipped("manda amanhã", new Date(2026, 11, 29, 10)));

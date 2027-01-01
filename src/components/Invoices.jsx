@@ -110,14 +110,13 @@ export function AttachInvoiceModal({ bill, onClose }) {
 }
 
 /**
- * Notas fiscais pendentes: as que passaram de 2 dias aparecem em vermelho.
+ * Notas fiscais pendentes, desde a hora do pagamento: as que passaram de 2 dias aparecem em vermelho.
  * Some quando todas foram anexadas (pelo dono ou pelo funcionário no link).
  */
-export function PendingInvoicesCard({ onlyOverdue = false }) {
+export function PendingInvoicesCard() {
   const { bills } = useFinance();
   const [attaching, setAttaching] = useState(null);
-  // No Início só as que já passaram dos 2 dias: é ali que o app "cobra".
-  const pending = pendingInvoices(bills).filter((bill) => !onlyOverdue || invoiceOverdue(bill));
+  const pending = pendingInvoices(bills);
   if (!pending.length) return null;
   const late = pending.filter((bill) => invoiceOverdue(bill)).length;
   return (

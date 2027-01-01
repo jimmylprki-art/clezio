@@ -61,7 +61,7 @@ export default function Dashboard({ onAsk, onNavigate }) {
   return (
     <div className="space-y-4">
       {show("ring") ? <OwedHero snapshot={snapshot} bills={bills} /> : null}
-      <PendingInvoicesCard onlyOverdue />
+      <PendingInvoicesCard />
       {show("brief") ? <BriefBubble bills={bills} onOpenChat={() => onNavigate("assistant")} /> : null}
       {show("agenda") ? <Agenda bills={bills} events={events} onNavigate={onNavigate} /> : null}
 
