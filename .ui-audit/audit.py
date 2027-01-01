@@ -28,6 +28,7 @@ CHECK=r"""()=>{
   if((r.right>vw+1||r.left<-1)&&!scroller(e)&&!e.closest('.sr-only'))issues.push(`FORA ${name(e)} ${Math.round(r.left)}..${Math.round(r.right)}`);
  }
  for(const e of root.querySelectorAll('.amount')){if(!vis(e))continue;const r=e.getBoundingClientRect(),q=e.parentElement.getBoundingClientRect();if(r.right>q.right+1.5||r.left<q.left-1.5)issues.push(`VALOR SAI DO QUADRO ${name(e)} ${Math.round(r.right-q.right)}px`)}
+ for(const e of root.querySelectorAll('.amount'))if(vis(e)&&e.scrollWidth>e.clientWidth+1&&e.clientWidth)issues.push(`VALOR NAO CABE ${name(e)} ${e.scrollWidth}>${e.clientWidth}`);
  const sel='button,a[href],input:not([type=hidden]),select,textarea,summary,[role=button]';
  for(const e of root.querySelectorAll(sel)){if(!vis(e)||e.disabled||e.closest('[aria-hidden=true]')||e.closest('.sr-only')||e.classList.contains('sr-only'))continue;
   if(e.getAttribute('aria-label')==='Fechar'&&e.className.includes('absolute inset-0'))continue;
@@ -63,8 +64,12 @@ try:
    for big in (False,True):
     cfg=f'{w}x{h}{"+grande" if big else ""}'
     ctx=b.new_context(viewport=dict(width=w,height=h),has_touch=True,locale='pt-BR',timezone_id='America/Sao_Paulo',service_workers='block')
+    if os.environ.get('WIDE'): ctx.add_init_script("document.addEventListener('DOMContentLoaded',()=>{const s=document.createElement('style');s.textContent=\"*{font-family:'DejaVu Sans'!important}\";document.head.append(s)})")
     pg=ctx.new_page();pg.set_default_timeout(4000);pg.on('pageerror',lambda e:errs.add(str(e)[:200]))
-    pg.goto('http://localhost:4199/');pg.wait_for_function("localStorage.getItem('clezio.state.v1')",timeout=8000)
+    pg.goto('http://localhost:4199/');
+    for _ in range(40):
+      if pg.evaluate("localStorage.getItem('clezio.state.v1')"): break
+      pg.wait_for_timeout(200)
     seed=pg.evaluate(SEED,[EXTRA,BILLS,big]);ctx.add_init_script("localStorage.setItem('clezio.state.v1',%s)"%json.dumps(seed))
     for v in ['Início','Secretário',*SECS,'Pix','Menu','Preferências']:
       go(pg,v);rec(pg,v,cfg);pg.screenshot(path=f'{out}/{engine}-{cfg}-{v}.png')
