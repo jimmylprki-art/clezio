@@ -53,8 +53,8 @@ export default function CustomCategories({ direction = null }) {
 
   return (
     <Card>
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-[1_1_8rem]">
           <h2 className="text-[15px] font-bold text-primary-dark">{heading.title}</h2>
           <p className="text-xs text-slate-500">{heading.hint}</p>
         </div>
@@ -364,7 +364,7 @@ function ItemModal({ category, onClose }) {
         <div className="flex items-center gap-3 sm:col-span-2">
           <input ref={fileRef} type="file" accept={IMAGE_OR_PDF} className="hidden" onChange={pick} />
           {photo ? <img src={photo} alt="Foto anexada" className="size-14 rounded-xl object-cover ring-1 ring-primary/10" /> : null}
-          <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()}>
+          <Button size="sm" variant="secondary" className="h-auto! min-h-9 min-w-0 py-1.5 whitespace-normal!" onClick={() => fileRef.current?.click()}>
             <FileImage className="size-4" /> {photo ? "Trocar foto" : "Anexar foto (nota ou recibo)"}
           </Button>
         </div>

@@ -40,23 +40,29 @@ export function SectionHeading({ icon: Icon, title, action, hint }) {
  * mesmas peças em todas as telas (rótulo, valor, legenda, ação e números).
  */
 export function Hero({ eyebrow, value, caption, action, stats, children }) {
-  // Botão ao lado ou valor de seis dígitos: um degrau menor para caber em 360px.
-  const tight = Boolean(action) || brl(value).length > 12;
+  // O tamanho acompanha a largura do cartão (cqw): o valor cabe inteiro em qualquer
+  // celular, com qualquer letra. De seis dígitos em diante, um degrau menor.
+  const long = brl(value).length > 12;
   return (
-    <section className="glow-hero rounded-3xl bg-gradient-to-br from-primary-dark to-primary p-5 text-white">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-white/80 first-letter:uppercase">{eyebrow}</p>
-          <Money value={value} className={cx("mt-1 block font-extrabold tracking-tight", tight ? "text-3xl sm:text-4xl" : "text-4xl")} />
-        </div>
+    <section className="@container glow-hero rounded-3xl bg-gradient-to-br from-primary-dark to-primary p-5 text-white">
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 text-xs font-medium text-white/80 first-letter:uppercase">{eyebrow}</p>
         {action ? <div className="shrink-0">{action}</div> : null}
       </div>
+      <Money
+        value={value}
+        className={cx(
+          "mt-1 block leading-tight font-extrabold tracking-tight",
+          long ? "text-[clamp(1.125rem,9.5cqw,2.25rem)]" : "text-[clamp(1.25rem,11.5cqw,2.25rem)]",
+        )}
+      />
       {caption ? <p className="mt-1 text-xs text-white/80">{caption}</p> : null}
+      {/* Sem largura para lado a lado, os números viram lista: nome à esquerda, valor à direita. */}
       {stats?.length ? (
         <div className="@container mt-4">
-          <div className={cx("grid gap-2", stats.length === 3 ? "grid-cols-1 @min-[18.5rem]:grid-cols-3" : "grid-cols-2")}>
+          <div className={cx("grid gap-2", "grid-cols-1", stats.length === 3 ? "@min-[18.5rem]:grid-cols-3" : "@min-[18rem]:grid-cols-2")}>
             {stats.map((stat) => (
-              <div key={stat.label} className={cx("flex min-w-0 justify-between gap-1 rounded-2xl bg-white/10 py-2.5", stats.length === 3 ? "items-center px-3 @min-[18.5rem]:flex-col @min-[18.5rem]:items-start @min-[18.5rem]:px-2 sm:px-3" : "flex-col px-2.5 sm:px-3")}>
+              <div key={stat.label} className={cx("flex min-w-0 items-center justify-between gap-1 rounded-2xl bg-white/10 px-3 py-2.5", stats.length === 3 ? "@min-[18.5rem]:flex-col @min-[18.5rem]:items-start @min-[18.5rem]:px-2 sm:px-3" : "@min-[18rem]:flex-col @min-[18rem]:items-start @min-[18rem]:px-2.5 sm:px-3")}>
                 <p className="text-xs leading-tight text-white/80">{stat.label}</p>
                 {stats.length === 3 ? (
                   <>
@@ -84,14 +90,14 @@ export function Hero({ eyebrow, value, caption, action, stats, children }) {
  */
 const wrapGrid = (count) =>
   count === 5
-    ? "grid-cols-2 @min-[16rem]:grid-cols-6"
+    ? "grid-cols-2 @min-[18rem]:grid-cols-6"
     : count % 3 === 0
       ? "grid-cols-2 @min-[16rem]:grid-cols-[repeat(3,minmax(max-content,1fr))]"
       : "grid-cols-2";
 const wrapSpan = (count, index) =>
   cx(
     count % 2 === 1 && index === count - 1 && "col-span-2",
-    count === 5 && (index > 2 ? "@min-[16rem]:col-span-3" : "@min-[16rem]:col-span-2"),
+    count === 5 && (index > 2 ? "@min-[18rem]:col-span-3" : "@min-[18rem]:col-span-2"),
     count === 3 && "@min-[16rem]:col-span-1",
   );
 
