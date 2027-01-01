@@ -54,22 +54,22 @@ export function Hero({ eyebrow, value, caption, action, stats, children }) {
       {caption ? <p className="mt-1 text-xs text-white/80">{caption}</p> : null}
       {stats?.length ? (
         <div className="@container mt-4">
-        <div className={cx("grid gap-2", stats.length === 3 ? "grid-cols-1 @min-[17rem]:grid-cols-3" : "grid-cols-2")}>
-          {stats.map((stat) => (
-            <div key={stat.label} className={cx("flex min-w-0 justify-between gap-1 rounded-2xl bg-white/10 py-2.5", stats.length === 3 ? "items-center px-3 @min-[17rem]:flex-col @min-[17rem]:items-start @min-[17rem]:px-2 sm:px-3" : "flex-col px-2.5 sm:px-3")}>
-              <p className="text-xs leading-tight text-white/80">{stat.label}</p>
-              {stats.length === 3 ? (
-                <>
-                  {/* Três blocos no celular: valor abreviado para caber inteiro. */}
-                  <Money value={stat.value} compact className="text-sm font-bold sm:hidden" />
-                  <Money value={stat.value} className="hidden text-base font-bold sm:block" />
-                </>
-              ) : (
-                <Money value={stat.value} className="text-sm font-bold sm:text-base" />
-              )}
-            </div>
-          ))}
-        </div>
+          <div className={cx("grid gap-2", stats.length === 3 ? "grid-cols-1 @min-[18.5rem]:grid-cols-3" : "grid-cols-2")}>
+            {stats.map((stat) => (
+              <div key={stat.label} className={cx("flex min-w-0 justify-between gap-1 rounded-2xl bg-white/10 py-2.5", stats.length === 3 ? "items-center px-3 @min-[18.5rem]:flex-col @min-[18.5rem]:items-start @min-[18.5rem]:px-2 sm:px-3" : "flex-col px-2.5 sm:px-3")}>
+                <p className="text-xs leading-tight text-white/80">{stat.label}</p>
+                {stats.length === 3 ? (
+                  <>
+                    {/* Três blocos no celular: valor abreviado para caber inteiro. */}
+                    <Money value={stat.value} compact className="text-sm font-bold sm:hidden" />
+                    <Money value={stat.value} className="hidden text-base font-bold sm:block" />
+                  </>
+                ) : (
+                  <Money value={stat.value} className="text-sm font-bold sm:text-base" />
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       ) : null}
       {children}
@@ -77,39 +77,45 @@ export function Hero({ eyebrow, value, caption, action, stats, children }) {
   );
 }
 
-/** Abas de filtro numa linha só: iguais no celular, rolam se não couberem. */
 /**
  * 2 ou 4 opções: duas colunas. 3 ou 6: três colunas iguais, e só a coluna do nome
  * comprido cresce se faltar espaço. 5: três em cima e duas embaixo (sextos).
+ * Tela muito estreita com letras maiores: sempre duas colunas.
  */
 const wrapGrid = (count) =>
-  count === 5 ? "grid-cols-6" : count % 3 === 0 ? "grid-cols-[repeat(3,minmax(max-content,1fr))]" : "grid-cols-2";
-const wrapSpan = (count, index) => (count !== 5 ? "" : index > 2 ? "col-span-3" : "col-span-2");
+  count === 5
+    ? "grid-cols-2 @min-[16rem]:grid-cols-6"
+    : count % 3 === 0
+      ? "grid-cols-2 @min-[16rem]:grid-cols-[repeat(3,minmax(max-content,1fr))]"
+      : "grid-cols-2";
+const wrapSpan = (count, index) =>
+  cx(
+    count % 2 === 1 && index === count - 1 && "col-span-2",
+    count === 5 && (index > 2 ? "@min-[16rem]:col-span-3" : "@min-[16rem]:col-span-2"),
+    count === 3 && "@min-[16rem]:col-span-1",
+  );
 
 /** `wrap`: distribui em até duas linhas (tudo à vista) em vez de rolar para o lado. */
 export function Segmented({ options, value, onChange, wrap = false }) {
   return (
-    <div
-      className={cx(
-        "gap-1 rounded-2xl bg-white p-1 ring-1 ring-primary/5",
-        wrap ? cx("grid", wrapGrid(options.length)) : "no-scrollbar flex overflow-x-auto",
-      )}
-    >
-      {options.map((option, index) => (
-        <button
-          key={option.id}
-          type="button"
-          onClick={() => onChange(option.id)}
-          className={cx(
-            "flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold whitespace-nowrap transition",
-            wrap ? cx("min-w-0 px-1.5 tracking-tight", wrapSpan(options.length, index)) : "min-w-fit flex-1 px-2.5 sm:px-3",
-            value === option.id ? "bg-primary text-white" : "text-slate-500 hover:text-primary",
-          )}
-        >
-          {option.label}
-          {option.count !== undefined ? <span className="text-xs opacity-70">{option.count}</span> : null}
-        </button>
-      ))}
+    <div className="@container rounded-2xl bg-white p-1 ring-1 ring-primary/5">
+      <div className={cx("gap-1", wrap ? cx("grid", wrapGrid(options.length)) : "no-scrollbar flex overflow-x-auto rounded-xl")}>
+        {options.map((option, index) => (
+          <button
+            key={option.id}
+            type="button"
+            onClick={() => onChange(option.id)}
+            className={cx(
+              "flex items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold whitespace-nowrap transition",
+              wrap ? cx("min-w-0 px-1 tracking-tight", wrapSpan(options.length, index)) : "min-w-fit flex-1 px-2.5 sm:px-3",
+              value === option.id ? "bg-primary text-white" : "text-slate-500 hover:text-primary",
+            )}
+          >
+            {option.label}
+            {option.count !== undefined ? <span className="text-xs opacity-70">{option.count}</span> : null}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
