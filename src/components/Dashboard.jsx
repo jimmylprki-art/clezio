@@ -424,7 +424,7 @@ function BriefBubble({ bills, onOpenChat }) {
       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-dark text-white">
         <Sparkles className="size-4" aria-hidden />
       </span>
-      <span className="flex-1 rounded-2xl rounded-tl-md bg-white px-4 py-3 text-base leading-relaxed text-slate-700 ring-1 ring-primary/5">
+      <span className="min-w-0 flex-1 rounded-2xl rounded-tl-md bg-white px-4 py-3 text-base leading-relaxed text-slate-700 ring-1 ring-primary/5">
         {brief.greeting}.{" "}
         {brief.parts.map((part, index) => (
           <span key={part.text}>
