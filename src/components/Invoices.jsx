@@ -101,7 +101,7 @@ export function AttachInvoiceModal({ bill, onClose }) {
     >
       <input ref={fileRef} type="file" accept={IMAGE_OR_PDF} className="hidden" onChange={pick} />
       {photo ? <img src={photo} alt="Nota fiscal" className="mb-3 max-h-64 w-full rounded-2xl object-contain ring-1 ring-primary/10" /> : null}
-      <Button variant="secondary" onClick={() => fileRef.current?.click()}>
+      <Button variant="secondary" className="h-auto! min-h-11 max-w-full py-2 whitespace-normal!" onClick={() => fileRef.current?.click()}>
         <FileImage className="size-4" /> {photo ? "Trocar" : "Escolher foto, print ou PDF"}
       </Button>
       {error ? <p className="mt-2 text-xs font-semibold text-red-600">{error}</p> : null}
