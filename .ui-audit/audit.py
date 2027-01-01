@@ -2,7 +2,7 @@
 import json,os,re,subprocess,sys,time,datetime
 from collections import OrderedDict
 from playwright.sync_api import sync_playwright
-engine=sys.argv[1]; sizes=[tuple(map(int,s.split('x'))) for s in sys.argv[2].split(',')]; out=sys.argv[3]; exe=os.environ.get('CHROME_BIN')
+engine=sys.argv[1]; sizes=[tuple(map(int,s.split('x'))) for s in sys.argv[2].split(',')]; out=sys.argv[3]; exe=os.environ.get('CHROME_BIN') if engine=='chromium' and not os.environ.get('CI') else None
 os.makedirs(out,exist_ok=True)
 D=lambda n:(datetime.date.today()+datetime.timedelta(days=n)).isoformat()
 long='Distribuidora de Alimentos e Bebidas Catarinense Ltda'
